@@ -1,4 +1,4 @@
-"""Application factory for Linkora."""
+﻿"""Application factory for Linkora."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from app.helpers import (
     apply_security_headers,
     base_url,
     format_datetime,
+    wants_json,
 )
 
 __all__ = ["create_app"]
@@ -145,7 +146,7 @@ def _format_datetime_local(value) -> str:
 def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(LinkoraError)
     def _handle_app_error(error: LinkoraError):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": error.message}), 400
         return (
             render_template(
@@ -158,19 +159,19 @@ def _register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(404)
     def _handle_404(error):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": "Not found"}), 404
         return render_template("errors/404.html"), 404
 
     @app.errorhandler(410)
     def _handle_410(error):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": "Gone"}), 410
         return render_template("errors/410.html"), 410
 
     @app.errorhandler(429)
     def _handle_429(error):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": "Terlalu banyak permintaan."}), 429
         return (
             render_template(
@@ -182,19 +183,19 @@ def _register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(403)
     def _handle_403(error):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": "Forbidden"}), 403
         return render_template("errors/403.html"), 403
 
     @app.errorhandler(503)
     def _handle_503(error):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": "Service unavailable"}), 503
         return render_template("errors/503.html"), 503
 
     @app.errorhandler(HTTPException)
     def _handle_http_exception(error: HTTPException):
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": error.description}), error.code
         return (
             render_template(
@@ -211,19 +212,9 @@ def _register_error_handlers(app: Flask) -> None:
         if isinstance(error, HTTPException):
             return _handle_http_exception(error)
         app.logger.exception("Unhandled exception: %s", error)
-        if _wants_json():
+        if wants_json():
             return jsonify({"ok": False, "error": "Terjadi kesalahan server."}), 500
         return render_template("errors/500.html"), 500
-
-
-def _wants_json() -> bool:
-    if request.path.startswith("/api/"):
-        return True
-    accept = request.accept_mimetypes
-    return (
-        accept["application/json"] >= accept["text/html"]
-        and accept["application/json"] > 0
-    )
 
 
 def _register_hooks(app: Flask) -> None:

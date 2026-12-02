@@ -52,14 +52,17 @@ def admin_required(view):
 
 
 def wants_json() -> bool:
-    """True when the client prefers a JSON response over HTML."""
+    """True only when the client explicitly prefers JSON over HTML.
+
+    The comparison must be strict. With ``Accept: */*`` (sent by curl, urllib,
+    and some bots) Werkzeug reports equal quality for JSON and HTML, and a
+    non-strict ``>=`` would then answer an HTML-only public route such as
+    ``/<alias>`` with a JSON body instead of the custom 404 page.
+    """
     if request.path.startswith("/api/"):
         return True
     accept = request.accept_mimetypes
-    return (
-        accept["application/json"] >= accept["text/html"]
-        and accept["application/json"] > 0
-    )
+    return accept["application/json"] > accept["text/html"]
 
 
 def apply_security_headers(response: Response) -> Response:
