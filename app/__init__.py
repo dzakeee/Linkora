@@ -48,7 +48,23 @@ def create_app(config_name: str | None = None, **overrides) -> Flask:
 
 
 def _ensure_instance_folder(app: Flask) -> None:
-    os.makedirs(app.instance_path, exist_ok=True)
+    """Create the instance folder when the filesystem allows it.
+
+    Serverless platforms mount the deployment read-only, so this is best-effort:
+    a missing instance folder is harmless when ``DATABASE_URL`` is configured.
+    """
+    try:
+        os.makedirs(app.instance_path, exist_ok=True)
+    except OSError:
+        pass
+
+    # Also make sure the parent of an explicitly configured SQLite path exists.
+    sqlite_path = app.config.get("SQLITE_PATH")
+    if sqlite_path:
+        try:
+            os.makedirs(os.path.dirname(sqlite_path), exist_ok=True)
+        except OSError:
+            pass
 
 
 def _configure_logging(app: Flask) -> None:

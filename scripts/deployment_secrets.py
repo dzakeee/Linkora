@@ -35,6 +35,7 @@ class Secrets:
     render_region: str = "singapore"
     render_service_name: str = "linkora"
     neon_project_name: str = "linkora"
+    vercel_token: str = ""
 
     # --- Redaction helpers used when printing status -------------------
     @property
@@ -97,6 +98,7 @@ def load_secrets(path: str = SECRETS_PATH, *, require_all: bool = True) -> Secre
         render_region=values.get("RENDER_REGION", "singapore") or "singapore",
         render_service_name=values.get("RENDER_SERVICE_NAME", "linkora") or "linkora",
         neon_project_name=values.get("NEON_PROJECT_NAME", "linkora") or "linkora",
+        vercel_token=values.get("VERCEL_TOKEN", ""),
     )
 
 

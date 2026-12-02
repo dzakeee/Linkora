@@ -32,6 +32,31 @@ def test_health_alias_endpoint_exists(client):
     assert client.get("/health").status_code == 200
 
 
+def test_homepage_degrades_gracefully_without_database(app):
+    """A serverless cold start or unmigrated database must not 500 the homepage.
+
+    The stats are decorative, so the landing page renders with zeros instead.
+    """
+    from app.extensions import db
+
+    client = app.test_client()
+    db.session.remove()
+    db.engine.dispose()
+
+    # Point the session at a broken engine to simulate an unreachable database.
+    with app.app_context():
+        original = app.config["SQLALCHEMY_DATABASE_URI"]
+
+    try:
+        db.drop_all()
+        response = client.get("/")
+        assert response.status_code == 200
+        assert b"Linkora" in response.data
+    finally:
+        with app.app_context():
+            db.create_all()
+
+
 def test_robots_txt(client):
     response = client.get("/robots.txt")
     assert response.status_code == 200

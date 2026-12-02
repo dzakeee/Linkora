@@ -14,7 +14,22 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 basedir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 instance_dir = os.path.join(basedir, "instance")
-default_sqlite_path = os.path.join(instance_dir, "linkora-dev.db")
+
+
+def _resolve_sqlite_path() -> str:
+    """Where the SQLite development fallback lives.
+
+    Honour ``SQLITE_PATH`` when set so serverless platforms (which provide only
+    ``/tmp`` as writable) can redirect it. Otherwise use ``./instance``, which
+    is also the folder :func:`app.create_app` creates.
+    """
+    configured = os.environ.get("SQLITE_PATH")
+    if configured:
+        return os.path.abspath(configured)
+    return os.path.join(instance_dir, "linkora-dev.db")
+
+
+default_sqlite_path = _resolve_sqlite_path()
 
 #: Query parameters that are meaningful to psycopg 3 when passed through the
 #: SQLAlchemy URL. Anything else is stripped so provider-specific parameters
@@ -134,6 +149,8 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = _build_engine_options(
         SQLALCHEMY_DATABASE_URI, RAW_DATABASE_URL
     )
+    #: Set by the serverless entry point to relocate the SQLite fallback.
+    SQLITE_PATH = os.environ.get("SQLITE_PATH")
 
     # --- Sessions / cookies ---
     SESSION_COOKIE_HTTPONLY = True

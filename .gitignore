@@ -8,8 +8,14 @@
 .linkora-secrets
 .linkora-secrets.*
 !.linkora-secrets.example
-# Generated Render env file for manual dashboard entry (contains secrets).
+# --- Generated Render env file for manual dashboard entry (secrets) ---
 render-env-for-dashboard.env
+
+# --- Vercel ---
+.vercel/
+# Build output: app/static is mirrored here by build_vercel.py at build time.
+public/
+
 secrets/
 .env
 .env.*
@@ -43,7 +49,8 @@ pip-wheel-metadata/
 venv/
 env/
 ENV/
-.python-version
+# .python-version MUST be committed: Vercel reads it to select Python 3.13.
+!.python-version
 
 # --- Testing / tooling caches ----------------------------------------
 .pytest_cache/

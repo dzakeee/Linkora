@@ -43,13 +43,18 @@ def home():
     if session.get("admin_username"):
         return redirect(url_for("admin.dashboard"))
 
-    stats = {
-        "links": db.session.query(func.count(Link.id)).scalar() or 0,
-        "clicks": db.session.query(
-            func.coalesce(func.sum(Link.click_count), 0)
-        ).scalar()
-        or 0,
-    }
+    # Stats are decorative: if the database is unreachable or unmigrated the
+    # page must still render rather than returning a 500.
+    stats = {"links": 0, "clicks": 0}
+    try:
+        stats["links"] = db.session.query(func.count(Link.id)).scalar() or 0
+        stats["clicks"] = (
+            db.session.query(func.coalesce(func.sum(Link.click_count), 0)).scalar() or 0
+        )
+    except Exception:
+        db.session.rollback()
+        logger.warning("Landing page stats unavailable; showing zeros", exc_info=True)
+
     return render_template("public/home.html", stats=stats)
 
 
