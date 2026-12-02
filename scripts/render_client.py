@@ -43,20 +43,40 @@ class Service:
 
     @classmethod
     def from_api(cls, payload: dict) -> "Service":
-        # Render returns either the object directly or {"service": {...}}.
+        # Render returns either the object directly or wrapped in {"service": ...}.
         service = payload.get("service", payload)
+        details = service.get("serviceDetails") or {}
         repo = (service.get("repo") or "").strip() or None
         return cls(
             id=service.get("id", ""),
             name=service.get("name", ""),
             type=service.get("type", ""),
-            url=service.get("serviceDetails", {}).get("url") or service.get("url"),
-            plan=service.get("serviceDetails", {}).get("plan") or service.get("plan"),
-            region=service.get("serviceDetails", {}).get("region") or service.get("region"),
+            url=details.get("url") or service.get("url"),
+            plan=details.get("plan") or service.get("plan"),
+            region=details.get("region") or service.get("region"),
             branch=service.get("branch"),
             repo=repo,
             suspended=service.get("suspended"),
             raw=service,
+        )
+
+    @property
+    def dashboard_url(self) -> str:
+        return self.raw.get("dashboardUrl") or "https://dashboard.render.com"
+
+
+@dataclass
+class CreatedService:
+    """Result of ``POST /services``: the service plus its first deploy id."""
+
+    service: Service
+    deploy_id: str | None
+
+    @classmethod
+    def from_api(cls, payload: dict) -> "CreatedService":
+        return cls(
+            service=Service.from_api(payload),
+            deploy_id=payload.get("deployId"),
         )
 
 
@@ -179,11 +199,15 @@ class RenderClient:
         health_check_path: str = "/healthz",
         auto_deploy: bool = True,
         env_vars: list[dict] | None = None,
-    ) -> Service:
+    ) -> CreatedService:
         """Create a Free-plan Python web service.
 
-        ``plan`` is hard-coded to ``free`` by the caller; passing anything else is
-        rejected here so a paid tier can never be created by accident.
+        ``plan`` is validated here so a paid tier can never be created by
+        accident: Render's default for a new service is a paid plan, so this is
+        a deliberate safety check, not a formality.
+
+        ``runtime`` is sent in addition to the deprecated ``env`` field because
+        the API accepts both and older/newer responses differ.
         """
         if plan != "free":
             raise RenderError(400, "Linkora only deploys on the free plan")
@@ -194,9 +218,10 @@ class RenderClient:
             "ownerId": owner_id,
             "repo": repo,
             "branch": branch,
-            "autoDeploy": "yes" if auto_deploy else "no",
+            "autoDeployTrigger": "commit" if auto_deploy else "off",
             "serviceDetails": {
                 "env": "python",
+                "runtime": "python",
                 "plan": plan,
                 "region": region,
                 "healthCheckPath": health_check_path,
@@ -209,7 +234,7 @@ class RenderClient:
         if env_vars:
             body["envVars"] = env_vars
 
-        return Service.from_api(self._request("POST", "/services", body))
+        return CreatedService.from_api(self._request("POST", "/services", body))
 
     def set_env_vars(self, service_id: str, env_vars: list[dict]) -> None:
         """Replace all environment variables for a service."""

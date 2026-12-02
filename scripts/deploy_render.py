@@ -236,10 +236,13 @@ def build_env_vars(secret_values: Secrets, base_url: str | None) -> list[dict]:
 # ----------------------------------------------------------------------
 # Phase 4 - Render service
 # ----------------------------------------------------------------------
-def ensure_service(client: RenderClient, secrets: Secrets) -> tuple[Service, bool]:
+def ensure_service(
+    client: RenderClient, secrets: Secrets
+) -> tuple[Service, CreatedService | None]:
     """Create the web service, or reuse an existing one with the same name.
 
-    Returns ``(service, created)``.
+    Returns ``(service, created)`` where ``created`` carries the id of the
+    deploy Render kicks off automatically when the service is created.
     """
     name = secrets.render_service_name
     existing = client.find_service(name)
@@ -251,13 +254,13 @@ def ensure_service(client: RenderClient, secrets: Secrets) -> tuple[Service, boo
         if existing.plan and existing.plan.lower() != "free":
             say(WARN, f"Existing service plan is '{existing.plan}', not 'free'.")
             say(WARN, "Linkora will NOT change it. Verify billing yourself.")
-        return existing, False
+        return existing, None
 
     owner_id = client.default_owner_id()
     say(INFO, f"Workspace: {owner_id}")
     say(INFO, f"Creating Free web service '{name}' in {secrets.render_region}...")
 
-    service = client.create_web_service(
+    created = client.create_web_service(
         owner_id=owner_id,
         name=name,
         repo=REPO,
@@ -269,9 +272,13 @@ def ensure_service(client: RenderClient, secrets: Secrets) -> tuple[Service, boo
         health_check_path="/healthz",
         auto_deploy=True,
     )
+    service = created.service
+
     say(OK, f"Service created: {service.id}")
     say(INFO, f"URL: {service.url}")
     say(INFO, f"Plan: {service.plan}")
+    if created.deploy_id:
+        say(INFO, f"Initial deploy queued: {created.deploy_id}")
 
     if service.plan and service.plan.lower() != "free":
         raise SystemExit(
@@ -279,7 +286,7 @@ def ensure_service(client: RenderClient, secrets: Secrets) -> tuple[Service, boo
             + f"Render created a '{service.plan}' plan service. Aborting so no "
             "charge can occur. Delete it in the dashboard and retry."
         )
-    return service, True
+    return service, created
 
 
 def push_env_vars(client: RenderClient, service: Service, secrets: Secrets) -> str:
@@ -306,17 +313,34 @@ def push_env_vars(client: RenderClient, service: Service, secrets: Secrets) -> s
 # ----------------------------------------------------------------------
 # Phase 5 - build & deploy
 # ----------------------------------------------------------------------
-def deploy_and_wait(client: RenderClient, service: Service) -> bool:
+def deploy_and_wait(
+    client: RenderClient, service: Service, *, initial_deploy_id: str | None = None
+) -> bool:
+    """Trigger a deploy (unless one is already running) and wait for it.
+
+    A freshly created service already has a deploy queued by Render; reusing its
+    id avoids starting a redundant build.
+    """
     print("\n=== Phase 5: Build & deploy ===")
 
-    deploy = client.trigger_deploy(service.id)
-    say(INFO, f"Deploy started: {deploy.id} (status: {deploy.status})")
+    deploy = None
+    if initial_deploy_id:
+        try:
+            deploy = client.get_deploy(service.id, initial_deploy_id)
+            say(INFO, f"Reusing the deploy Render queued at creation: {deploy.id}")
+        except RenderError as exc:
+            say(WARN, f"Could not read the initial deploy ({exc}); triggering a new one")
+            deploy = None
 
-    seen = {deploy.status}
+    if deploy is None:
+        deploy = client.trigger_deploy(service.id)
+        say(INFO, f"Deploy started: {deploy.id} (status: {deploy.status})")
+
+    started = time.monotonic()
 
     def on_change(current) -> None:
         elapsed = int(time.monotonic() - started)
-        emoji = {
+        label = {
             "created": "queued",
             "build_in_progress": "building",
             "update_in_progress": "starting",
@@ -326,9 +350,8 @@ def deploy_and_wait(client: RenderClient, service: Service) -> bool:
             "canceled": "canceled",
             "pre_deploy_failed": "pre-deploy failed",
         }.get(current.status, current.status)
-        say(INFO, f"[{elapsed:>4}s] {emoji}")
+        say(INFO, f"[{elapsed:>4}s] {label}")
 
-    started = time.monotonic()
     try:
         final = client.wait_for_deploy(
             service.id, deploy.id, timeout=1200, poll_interval=10, on_poll=on_change
@@ -505,7 +528,9 @@ def main(argv: list[str]) -> int:
 
     print("\n=== Phase 4b: Environment variables ===")
     base_url = push_env_vars(client, service, secrets)
-    ok = deploy_and_wait(client, service)
+
+    initial_deploy_id = created.deploy_id if created else None
+    ok = deploy_and_wait(client, service, initial_deploy_id=initial_deploy_id)
     if not ok:
         say(FAIL, "Deployment did not reach 'live'. See the log above.")
         return 1
@@ -526,7 +551,7 @@ def main(argv: list[str]) -> int:
     print(f"  Repository        : {REPO}")
     print(f"  Database host     : {secrets.database_host}")
     print(f"  Database pooled   : {secrets.database_is_pooled}")
-    print(f"  Newly created     : {created}")
+    print(f"  Newly created     : {created is not None}")
     print(f"  Health payload    : {json.dumps(payload) if payload else 'not yet responding'}")
     print("=" * 68)
     print("\nNext: run the end-to-end verification with")
