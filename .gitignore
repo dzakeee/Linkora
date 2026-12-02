@@ -2,7 +2,13 @@
 # Linkora - secrets and build artifacts. NEVER commit these.
 # =====================================================================
 
-# --- Environment / secrets -------------------------------------------
+# --- Local secrets (NEVER commit) ------------------------------------
+# Linkora reads deployment credentials from this gitignored file so that
+# secrets never pass through chat, logs, or source control.
+.linkora-secrets
+.linkora-secrets.*
+!.linkora-secrets.example
+secrets/
 .env
 .env.*
 !.env.example
