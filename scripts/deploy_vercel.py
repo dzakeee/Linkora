@@ -183,7 +183,7 @@ def ensure_project(binary: str, token: str, name: str) -> None:
         try:
             with open(linked, encoding="utf-8") as handle:
                 info = json.load(handle)
-            say(OK, f"Already linked to project '{info.get('projectId')}'")
+            say(OK, f"Already linked to project '{info.get('projectId', name)}'")
             return
         except (ValueError, OSError):
             pass
@@ -194,34 +194,62 @@ def ensure_project(binary: str, token: str, name: str) -> None:
         check=False,
         timeout=300,
     )
-    if result.returncode != 0:
-        # A brand-new project name may need to be created explicitly.
-        say(INFO, "Link failed; creating the project via deploy instead")
-        say(WARN, (result.stderr or result.stdout).strip()[:300])
-    else:
+    if result.returncode == 0:
         say(OK, f"Linked to '{name}'")
+        return
+
+    say(INFO, "Project not found; it will be created on first deploy")
+    say(WARN, (result.stderr or result.stdout).strip()[:200])
+
+
+#: Vercel reserves these names; the platform rejects attempts to set them.
+#: ``TZ`` is reserved, so the application keeps its own default (Asia/Jakarta),
+#: which is exactly what we want anyway.
+VERCEL_RESERVED_KEYS = frozenset({"TZ", "VERCEL", "VERCEL_ENV", "VERCEL_URL"})
+
+
+def _dedupe(variables: list[dict]) -> list[dict]:
+    """Drop reserved names and collapse duplicates, keeping the last value.
+
+    A duplicate key would make ``vercel env add`` succeed and then be removed
+    again by the following ``env rm``, silently losing the variable.
+    """
+    ordered: dict[str, str] = {}
+    for item in variables:
+        key = item["key"]
+        if key in VERCEL_RESERVED_KEYS:
+            continue
+        ordered[key] = item["value"]
+    return [{"key": key, "value": value} for key, value in ordered.items()]
 
 
 def push_env_vars(binary: str, token: str, secrets, base_url: str | None) -> list[str]:
     print("\n=== Phase 5: Environment variables ===")
 
     variables = build_env_vars(secrets, base_url)
-    # Serverless specifics
+    # Serverless specifics: skip the startup bootstrap entirely (migrations are
+    # applied by scripts/migrate_remote.py) and drop the gunicorn-only flag.
     variables = [v for v in variables if v["key"] != "PYTHONUNBUFFERED"]
     variables.append({"key": "SKIP_DB_BOOTSTRAP", "value": "1"})
+    variables = _dedupe(variables)
 
     applied: list[str] = []
+    skipped: list[str] = []
+    errors: dict[str, str] = {}
+
     for item in variables:
         key, value = item["key"], item["value"]
 
-        # Remove any previous value so `env add` does not prompt.
+        # Remove any previous value so `env add` cannot conflict.
         run(
             vercel_args([binary, "env", "rm", key, "production", "--yes"], token),
             check=False,
             timeout=120,
         )
         result = run(
-            vercel_args([binary, "env", "add", key, "production"], token),
+            vercel_args(
+                [binary, "env", "add", key, "--environment", "production", "--yes"], token
+            ),
             input_text=value + "\n",
             check=False,
             timeout=120,
@@ -229,44 +257,122 @@ def push_env_vars(binary: str, token: str, secrets, base_url: str | None) -> lis
         if result.returncode == 0:
             applied.append(key)
         else:
-            say(WARN, f"Could not set {key}: {(result.stderr or result.stdout).strip()[:160]}")
+            skipped.append(key)
+            errors[key] = _first_error_line(result)
 
     say(OK, f"Set {len(applied)}/{len(variables)} environment variables")
+    for key in skipped:
+        say(WARN, f"{key}: {errors.get(key, 'unknown error')}")
     say(INFO, "SECRET_KEY and ADMIN_PASSWORD_HASH generated locally; password not uploaded")
     return applied
+
+
+def _first_error_line(result: subprocess.CompletedProcess) -> str:
+    """Extract the human-readable message from a CLI JSON error response."""
+    text = (result.stdout or "") + "\n" + (result.stderr or "")
+    for line in text.splitlines():
+        stripped = line.strip().strip(",")
+        if stripped.startswith('"message"'):
+            return stripped.split(":", 1)[-1].strip().strip('"')[:180]
+    return text.strip().splitlines()[0][:180] if text.strip() else "unknown error"
 
 
 # ----------------------------------------------------------------------
 # 6. Deploy
 # ----------------------------------------------------------------------
-def deploy(binary: str, token: str) -> str:
+def deploy(binary: str, token: str, project: str) -> str:
+    """Deploy to production and return the public URL.
+
+    The CLI is asked for JSON so the production alias can be read reliably,
+    regardless of how the human-readable output is formatted.
+    """
     print("\n=== Phase 6: Deploy ===")
     say(INFO, "Building and deploying to production (this can take a few minutes)...")
 
     result = run(
-        vercel_args([binary, "deploy", "--prod", "--yes"], token),
+        vercel_args(
+            [
+                binary,
+                "deploy",
+                "--prod",
+                "--yes",
+                "--json",
+                "--project",
+                project,
+                "--create-if-missing",
+            ],
+            token,
+        ),
         check=False,
         timeout=1800,
     )
     output = (result.stdout or "") + (result.stderr or "")
 
     if result.returncode != 0:
-        print(output[-3000:])
+        print(output[-4000:])
         raise SystemExit(FAIL + "Deploy failed. See output above.")
 
-    url = ""
-    for line in reversed(output.splitlines()):
-        candidate = line.strip()
-        if candidate.startswith("https://") and "vercel.app" in candidate:
-            url = candidate
-            break
+    url = _extract_url(result.stdout or "")
 
     if not url:
-        print(output[-2000:])
-        raise SystemExit(FAIL + "Deploy succeeded but no URL was found in the output.")
+        # Fall back to the deterministic production alias.
+        url = f"https://{project}.vercel.app"
+        say(WARN, f"Could not read the URL from the CLI output; assuming {url}")
+
+    # Report the build outcome so a silent failure is visible.
+    try:
+        payload = json.loads(_extract_json(result.stdout or ""))
+        state = payload.get("deployment", {}).get("readyState", "unknown")
+        say(OK, f"Deployment state: {state}")
+        for warning in payload.get("warnings", []) or []:
+            say(WARN, str(warning)[:200])
+    except (ValueError, TypeError, AttributeError):
+        pass
 
     say(OK, f"Deployed: {url}")
     return url.rstrip("/")
+
+
+def _extract_json(stdout: str) -> str:
+    """Return the first complete JSON object found in ``stdout``."""
+    start = stdout.find("{")
+    end = stdout.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("no JSON object in CLI output")
+    return stdout[start : end + 1]
+
+
+def _extract_url(stdout: str) -> str:
+    """Prefer the stable production alias over the per-deployment hostname."""
+    try:
+        payload = json.loads(_extract_json(stdout))
+        deployment = payload.get("deployment", {})
+        for candidate in (
+            deployment.get("productionUrl"),
+            payload.get("productionUrl"),
+            deployment.get("url"),
+        ):
+            if candidate and isinstance(candidate, str):
+                if not candidate.startswith("http"):
+                    candidate = "https://" + candidate
+                # The per-deployment hostname embeds a build hash and requires
+                # protection bypass; the production alias is the public one.
+                if "-" not in candidate.split("//")[-1].split(".")[0]:
+                    return candidate
+        for candidate in (
+            deployment.get("productionUrl"),
+            deployment.get("url"),
+        ):
+            if candidate:
+                return candidate if candidate.startswith("http") else "https://" + candidate
+    except (ValueError, TypeError, AttributeError):
+        pass
+
+    for line in reversed(stdout.splitlines()):
+        candidate = line.strip()
+        if candidate.startswith("https://") and "vercel.app" in candidate:
+            return candidate
+    return ""
 
 
 # ----------------------------------------------------------------------
@@ -364,17 +470,18 @@ def main(argv: list[str]) -> int:
     if not args.skip_migrate:
         migrate(secrets)
 
-    ensure_project(binary, token, secrets.render_service_name)
+    project = secrets.render_service_name
+    ensure_project(binary, token, project)
 
     # Deploy once without BASE_URL: the app derives the public URL from the
     # request headers, so the first deploy already produces correct links.
     push_env_vars(binary, token, secrets, base_url=None)
-    url = deploy(binary, token)
+    url = deploy(binary, token, project)
 
     # Now that the real URL is known, pin BASE_URL and redeploy.
     say(INFO, f"Pinning BASE_URL to {url} and redeploying...")
     push_env_vars(binary, token, secrets, base_url=url)
-    url = deploy(binary, token)
+    url = deploy(binary, token, project)
 
     payload = verify(url)
     verify_homepage(url)
@@ -390,7 +497,8 @@ def main(argv: list[str]) -> int:
     print(f"  Hosting           : Vercel (Hobby plan, free)")
     print(f"  Database host     : {secrets.database_host}")
     print(f"  Database pooled   : {secrets.database_is_pooled}")
-    print(f"  Repository        : https://github.com/dzakeee/Linkora")    print(f"  Health payload    : {json.dumps(payload) if payload else 'not ready'}")
+    print(f"  Repository        : https://github.com/dzakeee/Linkora")
+    print(f"  Health payload    : {json.dumps(payload) if payload else 'not ready'}")
     print("=" * 68)
     print("\nNext: run the end-to-end verification with")
     print(f"  python scripts/smoke_test.py {url} {secrets.admin_username} <ADMIN_PASSWORD>\n")

@@ -186,6 +186,12 @@ def _register_error_handlers(app: Flask) -> None:
             return jsonify({"ok": False, "error": "Forbidden"}), 403
         return render_template("errors/403.html"), 403
 
+    @app.errorhandler(503)
+    def _handle_503(error):
+        if _wants_json():
+            return jsonify({"ok": False, "error": "Service unavailable"}), 503
+        return render_template("errors/503.html"), 503
+
     @app.errorhandler(HTTPException)
     def _handle_http_exception(error: HTTPException):
         if _wants_json():

@@ -34,6 +34,14 @@ from app.qr import qr_png_bytes, qr_svg_bytes
 logger = logging.getLogger(__name__)
 
 
+class DatabaseUnavailable(RuntimeError):
+    """Raised when a database read fails.
+
+    Surfaced as HTTP 503 (retryable) rather than 500, because on serverless
+    platforms a cold start or a suspended database is transient.
+    """
+
+
 # ----------------------------------------------------------------------
 # Information pages
 # ----------------------------------------------------------------------
@@ -172,7 +180,10 @@ def register_catch_all(app) -> None:
 
 def handle_redirect(alias: str):
     """Resolve a custom alias and redirect the visitor to the destination."""
-    link = _find_link(alias)
+    try:
+        link = _find_link(alias)
+    except DatabaseUnavailable:
+        return _unavailable_response()
 
     if link is None:
         abort(404)
@@ -210,10 +221,35 @@ def handle_redirect(alias: str):
 
 
 def _find_link(alias: str) -> Link | None:
-    """Case-insensitive alias lookup."""
+    """Case-insensitive alias lookup.
+
+    Raises :class:`DatabaseUnavailable` when the database cannot be reached, so
+    callers can answer 503 (retryable) instead of 500 (a bug). This matters on
+    serverless platforms, where a cold start or a suspended database is
+    transient rather than a defect.
+    """
     if not alias or len(alias) > 64:
         return None
-    return Link.query.filter(func.lower(Link.alias) == alias.lower()).first()
+    try:
+        return Link.query.filter(func.lower(Link.alias) == alias.lower()).first()
+    except Exception as exc:
+        db.session.rollback()
+        logger.warning("Alias lookup failed for %r: %s", alias, type(exc).__name__)
+        raise DatabaseUnavailable() from exc
+
+
+def _unavailable_response():
+    """Render the 503 page used when the database cannot be reached."""
+    return (
+        render_template(
+            "errors/503.html",
+            message=(
+                "Database sedang tidak dapat diakses. Ini biasanya sementara - "
+                "silakan coba lagi sebentar lagi."
+            ),
+        ),
+        503,
+    )
 
 
 def _record_click(link: Link) -> None:

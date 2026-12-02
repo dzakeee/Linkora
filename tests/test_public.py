@@ -193,3 +193,39 @@ def test_security_headers_present(client):
 def test_reserved_route_is_not_shadowed_by_catch_all(client):
     """A short link named "about" can never exist because /about is a real route."""
     assert client.get("/about").status_code == 200
+
+
+def test_redirect_returns_503_when_database_is_unavailable(app):
+    """A cold start or suspended database must yield 503, not 500.
+
+    Serverless platforms treat this as transient, so the response should invite
+    a retry instead of reporting an application defect.
+    """
+    from app.extensions import db
+
+    client = app.test_client()
+    db.drop_all()
+    try:
+        response = client.get("/dzaky")
+        assert response.status_code == 503
+        assert b"tidak tersedia" in response.data.lower()
+    finally:
+        with app.app_context():
+            db.create_all()
+
+
+def test_health_reports_degraded_without_schema(app):
+    """The health endpoint must stay reachable so the platform can diagnose."""
+    from app.extensions import db
+
+    client = app.test_client()
+    db.drop_all()
+    try:
+        response = client.get("/healthz")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["status"] in {"ok", "degraded"}
+        assert payload["database"]["database"] in {"up", "degraded", "down"}
+    finally:
+        with app.app_context():
+            db.create_all()

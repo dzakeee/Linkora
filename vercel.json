@@ -1,26 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "python build_vercel.py",
   "regions": [
     "sin1"
   ],
-  "functions": {
-    "wsgi.py": {
-      "maxDuration": 60,
-      "memory": 1024
+  "services": {
+    "linkora": {
+      "root": ".",
+      "entrypoint": "wsgi:app"
     }
   },
-  "routes": [
+  "rewrites": [
     {
-      "src": "/static/(.*)",
-      "dest": "/public/static/$1"
-    },
-    {
-      "handle": "filesystem"
-    },
-    {
-      "src": "/(.*)",
-      "dest": "/wsgi.py"
+      "source": "/(.*)",
+      "destination": {
+        "service": "linkora"
+      }
     }
   ]
 }

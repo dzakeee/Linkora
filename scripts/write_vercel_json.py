@@ -1,4 +1,11 @@
-"""Write vercel.json without a BOM (some editors/PowerShell add one).
+"""Write vercel.json in the modern `services` shape (BOM-free).
+
+Vercel 68 rejects top-level ``buildCommand``/``functions`` when the project is
+auto-detected as a service ("the owning service is ambiguous"). Configuration
+for the Python app therefore lives inside the ``services`` entry.
+
+Flask serves ``/static/*`` itself from ``app/static``, which ships with the
+function, so no separate asset layer is needed.
 
 Run: python scripts/write_vercel_json.py
 """
@@ -13,18 +20,19 @@ TARGET = os.path.join(PROJECT_ROOT, "vercel.json")
 
 CONFIG = {
     "$schema": "https://openapi.vercel.sh/vercel.json",
-    "buildCommand": "python build_vercel.py",
+    # Singapore keeps compute close to the Neon database in ap-southeast-1.
     "regions": ["sin1"],
-    "functions": {
-        "wsgi.py": {
-            "maxDuration": 60,
-            "memory": 1024,
+    "services": {
+        "linkora": {
+            "root": ".",
+            # Vercel loads the WSGI callable named `app` from wsgi.py.
+            "entrypoint": "wsgi:app",
         }
     },
-    "routes": [
-        {"src": "/static/(.*)", "dest": "/public/static/$1"},
-        {"handle": "filesystem"},
-        {"src": "/(.*)", "dest": "/wsgi.py"},
+    # Expose the service publicly. Everything, including /static/*, is handled
+    # by Flask so behaviour matches the gunicorn deployment exactly.
+    "rewrites": [
+        {"source": "/(.*)", "destination": {"service": "linkora"}}
     ],
 }
 
@@ -40,6 +48,12 @@ def main() -> int:
     print(f"wrote {TARGET}")
     print(f"first bytes: {' '.join(f'0x{b:02X}' for b in head)}")
     print("BOM present:", head == b"\xef\xbb\xbf")
+
+    with open(TARGET, encoding="utf-8") as handle:
+        parsed = json.load(handle)
+    print("valid JSON: True")
+    print("services:", list(parsed["services"].keys()))
+    print("regions:", parsed["regions"])
     return 0
 
 

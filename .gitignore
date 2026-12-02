@@ -13,8 +13,6 @@ render-env-for-dashboard.env
 
 # --- Vercel ---
 .vercel/
-# Build output: app/static is mirrored here by build_vercel.py at build time.
-public/
 
 secrets/
 .env
@@ -77,3 +75,5 @@ desktop.ini
 # --- Render / deployment scratch -------------------------------------
 render-build.log
 *.log
+.vercel
+.env*
