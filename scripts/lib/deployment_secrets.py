@@ -4,7 +4,7 @@ Centralises parsing so no script ever needs to print or log a credential.
 Values are returned to callers in memory only.
 
 Usage:
-    from scripts.deployment_secrets import load_secrets
+    from scripts.lib.deployment_secrets import load_secrets
     secrets = load_secrets()          # raises SecretsMissingError if incomplete
 """
 
@@ -13,11 +13,16 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SECRETS_PATH = os.path.join(PROJECT_ROOT, ".linkora-secrets")
 
 #: Keys that must be present and non-empty for a deployment to proceed.
-REQUIRED = ("RENDER_API_KEY", "DATABASE_URL", "ADMIN_USERNAME", "ADMIN_PASSWORD")
+#: ``RENDER_API_KEY`` is no longer required: the live deployment path is Vercel
+#: (see ``scripts/deploy/deploy_vercel.py``), and the Render tooling is archived.
+REQUIRED = ("DATABASE_URL", "ADMIN_USERNAME", "ADMIN_PASSWORD")
+
+#: Keys that are read when present but never block a deployment.
+OPTIONAL = ("RENDER_API_KEY", "VERCEL_TOKEN", "RATELIMIT_STORAGE_URI")
 
 
 class SecretsMissingError(RuntimeError):
@@ -28,21 +33,26 @@ class SecretsMissingError(RuntimeError):
 class Secrets:
     """Deployment credentials, held in memory only."""
 
-    render_api_key: str
     database_url: str
     admin_username: str
     admin_password: str
+    #: Optional now that Render is archived; kept so the archived tooling runs.
+    render_api_key: str = ""
+    #: Optional Redis-compatible storage for Flask-Limiter. Empty means the app
+    #: falls back to in-process memory storage (per-instance on serverless).
+    ratelimit_storage_uri: str = ""
+    vercel_token: str = ""
     render_region: str = "singapore"
     render_service_name: str = "linkora"
     neon_project_name: str = "linkora"
-    vercel_token: str = ""
 
     # --- Redaction helpers used when printing status -------------------
     @property
     def database_host(self) -> str:
         """Hostname only - safe to display, never the password."""
-        from app.config import normalize_database_url
         from urllib.parse import urlsplit
+
+        from app.config import normalize_database_url
 
         try:
             return urlsplit(normalize_database_url(self.database_url)).hostname or "?"
@@ -57,7 +67,21 @@ class Secrets:
     def render_key_prefix(self) -> str:
         """First 8 characters of the API key, enough to confirm which key is used."""
         key = self.render_api_key
+        if not key:
+            return "(not set)"
         return key[:8] + "..." if len(key) > 8 else "(too short)"
+
+    @property
+    def ratelimit_storage_host(self) -> str:
+        """Host of the rate-limit storage URI - safe to display."""
+        if not self.ratelimit_storage_uri:
+            return "(memory)"
+        try:
+            from urllib.parse import urlsplit
+
+            return urlsplit(self.ratelimit_storage_uri).hostname or "?"
+        except Exception:
+            return "?"
 
 
 def load_secrets(path: str = SECRETS_PATH, *, require_all: bool = True) -> Secrets:
@@ -75,7 +99,7 @@ def load_secrets(path: str = SECRETS_PATH, *, require_all: bool = True) -> Secre
         )
 
     values: dict[str, str] = {}
-    with open(path, "r", encoding="utf-8-sig") as handle:
+    with open(path, encoding="utf-8-sig") as handle:
         for raw_line in handle:
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
@@ -91,14 +115,15 @@ def load_secrets(path: str = SECRETS_PATH, *, require_all: bool = True) -> Secre
             )
 
     return Secrets(
-        render_api_key=values.get("RENDER_API_KEY", ""),
         database_url=values.get("DATABASE_URL", ""),
         admin_username=values.get("ADMIN_USERNAME", ""),
         admin_password=values.get("ADMIN_PASSWORD", ""),
+        render_api_key=values.get("RENDER_API_KEY", ""),
+        ratelimit_storage_uri=values.get("RATELIMIT_STORAGE_URI", ""),
+        vercel_token=values.get("VERCEL_TOKEN", ""),
         render_region=values.get("RENDER_REGION", "singapore") or "singapore",
         render_service_name=values.get("RENDER_SERVICE_NAME", "linkora") or "linkora",
         neon_project_name=values.get("NEON_PROJECT_NAME", "linkora") or "linkora",
-        vercel_token=values.get("VERCEL_TOKEN", ""),
     )
 
 

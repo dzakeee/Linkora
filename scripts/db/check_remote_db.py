@@ -1,6 +1,6 @@
 """Report the live Neon schema (read-only).
 
-Run: python scripts/check_remote_db.py
+Run: python scripts/db/check_remote_db.py
 """
 
 from __future__ import annotations
@@ -8,9 +8,9 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from scripts.deployment_secrets import load_secrets  # noqa: E402
+from scripts.lib.deployment_secrets import load_secrets  # noqa: E402
 
 
 def main() -> int:
@@ -23,7 +23,7 @@ def main() -> int:
 
     import psycopg
 
-    from scripts.deploy_render import parse_database_url
+    from scripts.lib.env_builder import parse_database_url
 
     info = parse_database_url(secrets.database_url)
 

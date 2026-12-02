@@ -7,8 +7,8 @@ Credentials can be passed as arguments, or read from the gitignored
 ``.linkora-secrets`` file so the password never appears on a command line or in
 shell history:
 
-    python scripts/smoke_test.py https://linkora-ten-theta.vercel.app
-    python scripts/smoke_test.py https://host admin 'password'
+    python scripts/dev/smoke_test.py https://linkora-ten-theta.vercel.app
+    python scripts/dev/smoke_test.py https://host admin 'password'
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:5000").rstrip("/")
 USERNAME = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -31,7 +31,7 @@ PASSWORD = sys.argv[3] if len(sys.argv) > 3 else ""
 # Fall back to the gitignored secrets file so the password is never typed.
 if not USERNAME or not PASSWORD:
     try:
-        from scripts.deployment_secrets import load_secrets
+        from scripts.lib.deployment_secrets import load_secrets
 
         _secrets = load_secrets(require_all=False)
         USERNAME = USERNAME or _secrets.admin_username
@@ -120,8 +120,8 @@ def _check_expired_remotely(client, alias: str) -> bool:
     try:
         import psycopg
 
-        from scripts.deploy_render import parse_database_url
-        from scripts.deployment_secrets import load_secrets, secrets_file_exists
+        from scripts.lib.deployment_secrets import load_secrets, secrets_file_exists
+        from scripts.lib.env_builder import parse_database_url
 
         if not secrets_file_exists():
             return False

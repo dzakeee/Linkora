@@ -115,7 +115,7 @@ flowchart TD
 | Aspek | Penanganan |
 | --- | --- |
 | Filesystem read-only | SQLite fallback diarahkan ke `/tmp` via `SQLITE_PATH`; folder instance dibuat best-effort |
-| Migrasi tidak dijalankan saat request | Diterapkan sekali dari mesin operator via `scripts/migrate_remote.py` (request tetap cepat, tidak ada race antar instance) |
+| Migrasi tidak dijalankan saat request | Diterapkan sekali dari mesin operator via `scripts/db/migrate_remote.py` (request tetap cepat, tidak ada race antar instance) |
 | Cold start / database suspend | Alias lookup yang gagal mengembalikan **503** (dapat dicoba lagi), bukan 500 |
 | Koneksi database | `pool_pre_ping`, `pool_recycle=280`, `prepare_threshold=None` untuk endpoint PgBouncer Neon |
 | Aset statis | Dilayani Flask dari `app/static` dengan header cache `max-age=3600` |
@@ -136,7 +136,7 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 
 # 4. Buat hash password admin + secret key
-python scripts/generate_password_hash.py "PasswordKamuYangKuat"
+python scripts/security/generate_password_hash.py "PasswordKamuYangKuat"
 
 # 5. Salin output ke .env (ADMIN_PASSWORD_HASH dan SECRET_KEY)
 
@@ -165,7 +165,7 @@ Buka <http://127.0.0.1:5000>. Login di `/auth/login`.
 | `SECRET_KEY` | **Ya** | hasil `secrets.token_urlsafe(64)` | Menandatangani cookie sesi. |
 | `DATABASE_URL` | **Ya** | `postgresql://user:pw@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require` | Endpoint **pooler** Neon. |
 | `ADMIN_USERNAME` | **Ya** | `admin` | Username administrator. |
-| `ADMIN_PASSWORD_HASH` | **Ya** | hasil `scripts/generate_password_hash.py` | Hash Werkzeug, **bukan** password mentah. |
+| `ADMIN_PASSWORD_HASH` | **Ya** | hasil `scripts/security/generate_password_hash.py` | Hash Werkzeug, **bukan** password mentah. |
 | `BASE_URL` | Disarankan | `https://linkora-ten-theta.vercel.app` | Basis short URL publik. |
 | `APP_ENV` | Tidak | `production` | `development` / `testing` / `production`. |
 | `SKIP_DB_BOOTSTRAP` | Tidak | `1` | Lewati migrasi otomatis saat startup (wajib `1` di Vercel). |

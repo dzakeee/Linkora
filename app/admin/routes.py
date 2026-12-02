@@ -7,7 +7,7 @@ state-changing requests are POST-only so Flask-WTF's CSRF protection applies.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from flask import (
     abort,
@@ -23,10 +23,19 @@ from sqlalchemy import func, or_
 
 from app import analytics as ana
 from app.admin import bp
-from app.errors import AliasTakenError, ValidationError
+from app.errors import ValidationError
 from app.extensions import db, limiter
-from app.helpers import admin_required, base_url, parse_datetime_local
+from app.helpers import (
+    admin_required,
+    app_timezone,
+    base_url,
+    parse_datetime_local,
+    positive_int_arg,
+    safe_referrer,
+)
 from app.models import Click, Link, Setting, utcnow
+from app.site_settings import DEFAULTS as SITE_SETTING_DEFAULTS
+from app.site_settings import default_expiry_days, invalidate_site_settings
 from app.validators import (
     ensure_alias_available,
     looks_like_own_short_url,
@@ -66,13 +75,15 @@ def dashboard():
         db.session.query(func.coalesce(func.sum(Link.click_count), 0)).scalar() or 0
     )
 
-    since = utcnow() - timedelta(days=29)
-    recent_clicks = (
-        Click.query.filter(Click.clicked_at >= since)
-        .order_by(Click.clicked_at.asc())
-        .all()
-    )
-    series = ana.daily_series(recent_clicks, days=30)
+    # Aggregate in SQL: only the timestamps the chart needs cross the wire, and
+    # the 30-day counter never hydrates a Click object. Days are bucketed in the
+    # application timezone so a 02:00 WIB click lands on the local day.
+    tz = app_timezone()
+    since = utcnow() - timedelta(days=30)
+    window = Click.query.filter(Click.clicked_at >= since)
+    timestamps = window.with_entities(Click.clicked_at).order_by(Click.clicked_at.asc()).all()
+    series = ana.daily_series(timestamps, days=30, tz=tz)
+    devices = ana.tally_from_query(window, Click.device_type, limit=4)
 
     recent_links = Link.query.order_by(Link.created_at.desc()).limit(8).all()
     top_links = (
@@ -87,7 +98,7 @@ def dashboard():
         "active_links": active_links,
         "expired_links": expired_links,
         "total_clicks": total_clicks,
-        "clicks_30d": len(recent_clicks),
+        "clicks_30d": sum(series["values"]),
         "avg_clicks": round(total_clicks / total_links, 1) if total_links else 0,
     }
 
@@ -97,6 +108,7 @@ def dashboard():
         chart=series,
         recent_links=recent_links,
         top_links=top_links,
+        devices=devices,
         timezone_name=current_app.config.get("TZ", "Asia/Jakarta"),
     )
 
@@ -149,7 +161,7 @@ def links():
     }.get(sort, Link.created_at.desc())
     query = query.order_by(ordering)
 
-    page = max(int(request.args.get("page", 1) or 1), 1)
+    page = positive_int_arg("page", default=1, minimum=1)
     pagination = query.paginate(page=page, per_page=PAGE_SIZE, error_out=False)
 
     return render_template(
@@ -194,7 +206,15 @@ def create_link():
         flash(f"Link '{link.alias}' berhasil dibuat.", "success")
         return redirect(url_for("admin.link_detail", link_id=link.id))
 
-    return render_template("admin/link_form.html", form=form, mode="create")
+    # The administrator's configured default expiry pre-fills the form, so the
+    # Settings page has a visible effect here.
+    form["expires_at"] = _default_expiry_field_value()
+    return render_template(
+        "admin/link_form.html",
+        form=form,
+        mode="create",
+        default_expiry_days=default_expiry_days(),
+    )
 
 
 # ----------------------------------------------------------------------
@@ -208,27 +228,26 @@ def link_detail(link_id: int):
     if link is None:
         abort(404)
 
-    since = utcnow() - timedelta(days=29)
-    clicks = (
+    tz = app_timezone()
+    since = utcnow() - timedelta(days=30)
+    timestamps = (
         Click.query.filter(Click.link_id == link.id, Click.clicked_at >= since)
+        .with_entities(Click.clicked_at)
         .order_by(Click.clicked_at.asc())
         .all()
     )
-    series = ana.daily_series(clicks, days=30)
+    series = ana.daily_series(timestamps, days=30, tz=tz)
 
-    recent = (
-        Click.query.filter_by(link_id=link.id)
-        .order_by(Click.clicked_at.desc())
-        .limit(50)
-        .all()
-    )
-
+    # The table under the chart stays bounded (50 most recent rows), but the
+    # breakdowns aggregate EVERY click this link has ever received, in SQL.
+    all_clicks = Click.query.filter_by(link_id=link.id)
     breakdown = {
-        "device": ana.tally([c.device_type for c in recent]),
-        "browser": ana.tally([c.browser for c in recent]),
-        "os": ana.tally([c.os_name for c in recent]),
-        "referrer": ana.tally([c.referrer for c in recent]),
+        "device": ana.tally_from_query(all_clicks, Click.device_type),
+        "browser": ana.tally_from_query(all_clicks, Click.browser),
+        "os": ana.tally_from_query(all_clicks, Click.os_name),
+        "referrer": ana.tally_from_query(all_clicks, Click.referrer),
     }
+    recent = all_clicks.order_by(Click.clicked_at.desc()).limit(50).all()
 
     return render_template(
         "admin/link_detail.html",
@@ -236,6 +255,7 @@ def link_detail(link_id: int):
         chart=series,
         clicks=recent,
         breakdown=breakdown,
+        breakdown_scope="all-time",
         total_recent=len(recent),
         timezone_name=current_app.config.get("TZ", "Asia/Jakarta"),
     )
@@ -307,7 +327,8 @@ def toggle_link(link_id: int):
     db.session.commit()
     state = "diaktifkan" if link.is_active else "dinonaktifkan"
     flash(f"Link '{link.alias}' berhasil {state}.", "success")
-    return redirect(request.referrer or url_for("admin.links"))
+    # ``Referer`` is attacker-influenced: only a same-origin path is honoured.
+    return redirect(safe_referrer(url_for("admin.links")))
 
 
 @bp.post("/links/<int:link_id>/delete")
@@ -333,11 +354,7 @@ def delete_link(link_id: int):
 @admin_required
 def settings():
     """Runtime-editable preferences stored in the ``settings`` table."""
-    defaults = {
-        "site_title": current_app.config.get("APP_NAME", "Linkora"),
-        "site_tagline": "URL shortener cepat, aman, dan gratis.",
-        "default_expiry_days": "0",
-    }
+    defaults = dict(SITE_SETTING_DEFAULTS)
 
     if request.method == "POST":
         site_title = (request.form.get("site_title") or "").strip()[:120]
@@ -356,6 +373,8 @@ def settings():
         Setting.set("site_tagline", site_tagline or defaults["site_tagline"])
         Setting.set("default_expiry_days", str(days))
         db.session.commit()
+        # The in-process cache must not keep serving the previous values.
+        invalidate_site_settings()
         flash("Pengaturan berhasil disimpan.", "success")
         return redirect(url_for("admin.settings"))
 
@@ -375,7 +394,7 @@ def settings():
 @admin_required
 def api_links():
     """Return the most recent links as JSON (used by the copy/QR widgets)."""
-    limit = min(int(request.args.get("limit", 50) or 50), 200)
+    limit = positive_int_arg("limit", default=50, minimum=1, maximum=200)
     rows = Link.query.order_by(Link.created_at.desc()).limit(limit).all()
     base = base_url()
     return jsonify({"ok": True, "items": [row.to_dict(base) for row in rows]})
@@ -385,18 +404,15 @@ def api_links():
 @admin_required
 def api_stats():
     """Return aggregate statistics for the dashboard charts."""
-    since = utcnow() - timedelta(days=29)
-    clicks = (
-        Click.query.filter(Click.clicked_at >= since)
-        .order_by(Click.clicked_at.asc())
-        .all()
-    )
+    since = utcnow() - timedelta(days=30)
+    window = Click.query.filter(Click.clicked_at >= since)
+    timestamps = window.with_entities(Click.clicked_at).order_by(Click.clicked_at.asc()).all()
     return jsonify(
         {
             "ok": True,
-            "series": ana.daily_series(clicks, days=30),
-            "device": ana.tally([c.device_type for c in clicks]),
-            "browser": ana.tally([c.browser for c in clicks]),
+            "series": ana.daily_series(timestamps, days=30, tz=app_timezone()),
+            "device": ana.tally_from_query(window, Click.device_type),
+            "browser": ana.tally_from_query(window, Click.browser),
         }
     )
 
@@ -480,6 +496,20 @@ def _persist_link(form: dict, *, link: Link | None) -> Link:
     db.session.commit()
     logger.info("Saved link '%s' -> %s", link.alias, link.original_url)
     return link
+
+
+def _default_expiry_field_value() -> str:
+    """Render the configured default expiry as a ``datetime-local`` value.
+
+    Stored times are UTC; the form field shows wall-clock time in the
+    application timezone, so convert once here and let ``_resolve_expiry``
+    convert back on submit.
+    """
+    days = default_expiry_days()
+    if days <= 0:
+        return ""
+    moment = (utcnow() + timedelta(days=days)).astimezone(app_timezone())
+    return moment.strftime("%Y-%m-%dT%H:%M")
 
 
 def _resolve_expiry(raw: str | None) -> datetime | None:

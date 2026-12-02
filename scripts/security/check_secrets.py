@@ -1,7 +1,7 @@
 """Check whether the local deployment secrets are ready, without revealing them.
 
 Run:
-    python scripts/check_secrets.py
+    python scripts/security/check_secrets.py
 
 Prints a status table with values redacted. Safe to paste the output anywhere.
 """
@@ -11,9 +11,9 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from scripts.deployment_secrets import (  # noqa: E402
+from scripts.lib.deployment_secrets import (  # noqa: E402
     SECRETS_PATH,
     SecretsMissingError,
     is_git_ignored,

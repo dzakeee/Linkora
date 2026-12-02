@@ -19,9 +19,9 @@ What it does:
 7. Verify     - hit /healthz and / over the public internet.
 
 Usage:
-    python scripts/deploy_vercel.py               # full deployment
-    python scripts/deploy_vercel.py --status      # show current state
-    python scripts/deploy_vercel.py --skip-migrate
+    python scripts/deploy/deploy_vercel.py               # full deployment
+    python scripts/deploy/deploy_vercel.py --status      # show current state
+    python scripts/deploy/deploy_vercel.py --skip-migrate
 """
 
 from __future__ import annotations
@@ -36,16 +36,16 @@ import time
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from scripts.deploy_render import build_env_vars  # noqa: E402
-from scripts.deployment_secrets import (  # noqa: E402
+from scripts.lib.deployment_secrets import (  # noqa: E402
     SecretsMissingError,
     is_git_ignored,
     load_secrets,
 )
+from scripts.lib.env_builder import build_env_vars  # noqa: E402
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OK = "  [ok]  "
 INFO = "  [..]  "
 WARN = "  [!!]  "
@@ -160,7 +160,7 @@ def ensure_authenticated(binary: str, token: str) -> None:
 def migrate(secrets) -> None:
     print("\n=== Phase 3: Database migration (Neon) ===")
     result = run(
-        [sys.executable, "scripts/migrate_remote.py"],
+        [sys.executable, "scripts/db/migrate_remote.py"],
         check=False,
         timeout=600,
     )
@@ -228,7 +228,7 @@ def push_env_vars(binary: str, token: str, secrets, base_url: str | None) -> lis
 
     variables = build_env_vars(secrets, base_url)
     # Serverless specifics: skip the startup bootstrap entirely (migrations are
-    # applied by scripts/migrate_remote.py) and drop the gunicorn-only flag.
+    # applied by scripts/db/migrate_remote.py) and drop the gunicorn-only flag.
     variables = [v for v in variables if v["key"] != "PYTHONUNBUFFERED"]
     variables.append({"key": "SKIP_DB_BOOTSTRAP", "value": "1"})
     variables = _dedupe(variables)
@@ -494,14 +494,14 @@ def main(argv: list[str]) -> int:
     print(f"  Health check      : {url}/healthz")
     print(f"  Login             : {url}/auth/login")
     print(f"  Admin username    : {secrets.admin_username}")
-    print(f"  Hosting           : Vercel (Hobby plan, free)")
+    print("  Hosting           : Vercel (Hobby plan, free)")
     print(f"  Database host     : {secrets.database_host}")
     print(f"  Database pooled   : {secrets.database_is_pooled}")
-    print(f"  Repository        : https://github.com/dzakeee/Linkora")
+    print("  Repository        : https://github.com/dzakeee/Linkora")
     print(f"  Health payload    : {json.dumps(payload) if payload else 'not ready'}")
     print("=" * 68)
     print("\nNext: run the end-to-end verification with")
-    print(f"  python scripts/smoke_test.py {url} {secrets.admin_username} <ADMIN_PASSWORD>\n")
+    print(f"  python scripts/dev/smoke_test.py {url} {secrets.admin_username} <ADMIN_PASSWORD>\n")
     return 0
 
 

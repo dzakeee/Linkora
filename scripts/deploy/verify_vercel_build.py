@@ -9,7 +9,7 @@ Checks performed:
 3. Every public URL responds through the WSGI app.
 4. Flask serves /static/* itself, so no asset mirroring step is needed.
 
-Run: python scripts/verify_vercel_build.py
+Run: python scripts/deploy/verify_vercel_build.py
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 failures: list[str] = []
 
 

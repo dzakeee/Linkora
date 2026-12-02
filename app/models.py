@@ -151,8 +151,10 @@ class Click(db.Model):
         db.DateTime(timezone=True), nullable=False, default=utcnow, index=True
     )
 
-    # Analytics dimensions, all optional and privacy-preserving:
-    # no IP address is ever persisted, only a coarse country/region hint.
+    # Analytics dimensions, all optional and privacy-preserving: no IP address
+    # is ever persisted. ``country`` is reserved for a future, privacy-safe
+    # source (for example a coarse header from the edge); Linkora performs no
+    # geo-IP lookup and always stores NULL, so no UI presents it as a metric.
     referrer = db.Column(db.String(512), nullable=True)
     user_agent = db.Column(db.String(512), nullable=True)
     device_type = db.Column(db.String(32), nullable=True, index=True)
@@ -194,7 +196,7 @@ class Setting(db.Model):
         return row.value if row is not None else default
 
     @classmethod
-    def set(cls, key: str, value: str | None) -> "Setting":
+    def set(cls, key: str, value: str | None) -> Setting:
         row = db.session.get(cls, key)
         if row is None:
             row = cls(key=key, value=value)

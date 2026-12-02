@@ -7,7 +7,7 @@ for the Python app therefore lives inside the ``services`` entry.
 Flask serves ``/static/*`` itself from ``app/static``, which ships with the
 function, so no separate asset layer is needed.
 
-Run: python scripts/write_vercel_json.py
+Run: python archive/oneoff/write_vercel_json.py
 """
 
 from __future__ import annotations

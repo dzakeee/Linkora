@@ -7,9 +7,6 @@ replayed.
 
 from __future__ import annotations
 
-import os
-
-import pytest
 from sqlalchemy import inspect, text
 
 from app.bootstrap import init_database

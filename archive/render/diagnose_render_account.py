@@ -2,7 +2,7 @@
 
 Does not create anything. Used to diagnose an HTTP 402 from POST /services.
 
-Run: python scripts/diagnose_render_account.py
+Run: python archive/render/diagnose_render_account.py
 """
 
 from __future__ import annotations
@@ -11,10 +11,13 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+_HERE = os.path.abspath(os.path.dirname(__file__))
+_ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
+sys.path.insert(0, _ROOT)
+sys.path.insert(0, _HERE)
 
-from scripts.deployment_secrets import load_secrets  # noqa: E402
-from scripts.render_client import RenderClient, RenderError  # noqa: E402
+from scripts.lib.deployment_secrets import load_secrets  # noqa: E402
+from render_client import RenderClient, RenderError  # noqa: E402
 
 
 def probe(client: RenderClient, method: str, path: str, label: str) -> None:

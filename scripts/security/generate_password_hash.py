@@ -1,8 +1,8 @@
 """Generate a secure password hash for the ADMIN_PASSWORD_HASH variable.
 
 Usage:
-    python scripts/generate_password_hash.py "MyStrongPassword"
-    python scripts/generate_password_hash.py            # prompts (hidden input)
+    python scripts/security/generate_password_hash.py "MyStrongPassword"
+    python scripts/security/generate_password_hash.py            # prompts (hidden input)
 
 The output is a Werkzeug pbkdf2:sha256 hash that Linkora verifies with
 ``check_password_hash``. The plaintext password is never written to disk.

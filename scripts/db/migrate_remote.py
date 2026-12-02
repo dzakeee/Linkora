@@ -8,8 +8,8 @@ Credentials come from the gitignored ``.linkora-secrets`` file; nothing is
 taken from the command line.
 
 Run:
-    python scripts/migrate_remote.py            # upgrade to head
-    python scripts/migrate_remote.py --current  # report the current revision
+    python scripts/db/migrate_remote.py            # upgrade to head
+    python scripts/db/migrate_remote.py --current  # report the current revision
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ import argparse
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from scripts.deployment_secrets import load_secrets  # noqa: E402
+from scripts.lib.deployment_secrets import load_secrets  # noqa: E402
 
 
 def main(argv: list[str]) -> int:

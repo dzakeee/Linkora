@@ -9,7 +9,7 @@ gitignored. Its contents are designed to be pasted into Render's
 "Environment -> Add from .env" box, so nothing has to be typed by hand.
 
 Run:
-    python scripts/prepare_render_env.py --base-url https://linkora.onrender.com
+    python archive/render/prepare_render_env.py --base-url https://linkora.onrender.com
 """
 
 from __future__ import annotations
@@ -18,10 +18,13 @@ import argparse
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+_HERE = os.path.abspath(os.path.dirname(__file__))
+_ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
+sys.path.insert(0, _ROOT)
+sys.path.insert(0, _HERE)
 
-from scripts.deploy_render import build_env_vars  # noqa: E402
-from scripts.deployment_secrets import (  # noqa: E402
+from scripts.lib.env_builder import build_env_vars  # noqa: E402
+from scripts.lib.deployment_secrets import (  # noqa: E402
     is_git_ignored,
     load_secrets,
 )

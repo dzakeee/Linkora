@@ -173,6 +173,8 @@ def _current_revision() -> str | None:
             return MigrationContext.configure(connection).get_current_revision()
     except Exception:  # pragma: no cover - alembic_version table missing
         return None
+
+
 def _sync_missing_columns(existing_tables: set[str]) -> list[str]:
     """Add nullable columns the models define but the schema lacks.
 

@@ -28,8 +28,8 @@ from app import analytics
 from app.bootstrap import healthcheck
 from app.extensions import db, limiter
 from app.models import Click, Link
-from app.web import bp
 from app.qr import qr_png_bytes, qr_svg_bytes
+from app.web import bp
 
 logger = logging.getLogger(__name__)
 

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from datetime import timezone
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -22,6 +23,7 @@ from app.helpers import (
     format_datetime,
     wants_json,
 )
+from app.site_settings import site_tagline, site_title
 
 __all__ = ["create_app"]
 
@@ -32,6 +34,7 @@ def create_app(config_name: str | None = None, **overrides) -> Flask:
 
     config_class = get_config(config_name)
     app.config.from_object(config_class)
+    _apply_runtime_config(app)
     if overrides:
         app.config.update(overrides)
 
@@ -39,13 +42,27 @@ def create_app(config_name: str | None = None, **overrides) -> Flask:
     _configure_logging(app)
     _init_extensions(app)
     _register_blueprints(app)
+    _register_context_processors(app)
     _register_jinja(app)
     _register_error_handlers(app)
     _register_hooks(app)
     _register_cli(app)
     _warn_missing_secret(app)
+    _warn_weak_rate_limit_storage(app)
 
     return app
+
+
+def _apply_runtime_config(app: Flask) -> None:
+    """Read environment-driven config that must not be frozen at import time.
+
+    ``app/config.py`` evaluates its class attributes once, when the module is
+    first imported. Variables an operator sets per deployment therefore have to
+    be re-read here, before extensions are initialised.
+    """
+    storage_uri = os.environ.get("RATELIMIT_STORAGE_URI", "").strip()
+    if storage_uri:
+        app.config["RATELIMIT_STORAGE_URI"] = storage_uri
 
 
 def _ensure_instance_folder(app: Flask) -> None:
@@ -90,7 +107,7 @@ def _init_extensions(app: Flask) -> None:
     # PostgreSQL ignores the setting.
     migrate.init_app(app, db, render_as_batch=True)
     csrf.init_app(app)
-    limiter.init_app(app)
+    _init_limiter(app)
 
     # Render terminates TLS at its edge proxy, so exactly one X-Forwarded-* hop
     # is trusted. Without this, url_for(_external=True) would emit http:// and
@@ -100,6 +117,56 @@ def _init_extensions(app: Flask) -> None:
         app.wsgi_app = ProxyFix(
             app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops, x_port=hops
         )
+
+
+def _init_limiter(app: Flask) -> None:
+    """Initialise Flask-Limiter, degrading to memory storage instead of crashing.
+
+    A shared Redis-compatible backend (Upstash, ElastiCache, local Redis) is the
+    only way rate limits mean anything across serverless instances, so it is
+    configured through ``RATELIMIT_STORAGE_URI``. If that backend is
+    unavailable - driver not installed, malformed URI, unreachable host - the
+    app must still boot: limits fall back to per-process memory storage and the
+    downgrade is logged loudly (without ever printing credentials).
+    """
+    configured = str(app.config.get("RATELIMIT_STORAGE_URI") or "memory://")
+    try:
+        limiter.init_app(app)
+        return
+    except Exception as exc:
+        # ``exc`` can embed the raw URI (limits echoes it back), so the message
+        # is scrubbed before it reaches the log stream.
+        app.logger.error(
+            "Rate-limit storage %s is unusable (%s: %s); falling back to memory:// "
+            "- limits will be per-instance only.",
+            _redact_uri(configured),
+            type(exc).__name__,
+            _redact_credentials(str(exc)),
+        )
+        app.config["RATELIMIT_STORAGE_URI"] = "memory://"
+        limiter.init_app(app)
+
+
+#: ``scheme://user:password@host`` - the credential part must never be logged.
+_URI_CREDENTIALS_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
+
+
+def _redact_credentials(text: str) -> str:
+    """Strip ``user:password@`` out of any URI embedded in a message."""
+    return _URI_CREDENTIALS_RE.sub(r"\1***:***@", text)
+
+
+def _redact_uri(uri: str) -> str:
+    """Scheme + host only, so storage errors never leak a password to logs."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(uri)
+        host = parts.hostname or "?"
+        port = f":{parts.port}" if parts.port else ""
+        return f"{parts.scheme}://{host}{port}"
+    except ValueError:
+        return "<unparseable-uri>"
 
 
 def _register_blueprints(app: Flask) -> None:
@@ -117,11 +184,29 @@ def _register_blueprints(app: Flask) -> None:
     register_catch_all(app)
 
 
+def _register_context_processors(app: Flask) -> None:
+    @app.context_processor
+    def _inject_template_globals() -> dict:
+        """Values every template needs but no view should have to pass.
+
+        ``admin_logged_in`` drives the header navigation; without this processor
+        the variable is Jinja-undefined and the admin menu silently never shows.
+        """
+        username = session.get("admin_username")
+        return {
+            "admin_logged_in": bool(username),
+            "current_admin": username or "",
+        }
+
+
 def _register_jinja(app: Flask) -> None:
     app.jinja_env.trim_blocks = True
     app.jinja_env.lstrip_blocks = True
     app.jinja_env.globals.update(
-        app_name=lambda: app.config.get("APP_NAME", "Linkora"),
+        # Site identity comes from the database-backed settings (see
+        # app/site_settings.py) so the admin Settings page has a real effect.
+        app_name=site_title,
+        site_tagline=site_tagline,
         base_url=base_url,
         absolute_url=absolute_url,
         current_year=lambda: __import__("datetime").date.today().year,
@@ -224,19 +309,9 @@ def _register_hooks(app: Flask) -> None:
 
 
 def _register_cli(app: Flask) -> None:
-    @app.cli.command("init-db")
-    def init_db_command():
-        """Create any missing tables. Safe to run repeatedly (idempotent)."""
-        from app.bootstrap import init_database
+    from app.cli import register_cli
 
-        print(init_database(run_migrations=False).summary())
-
-    @app.cli.command("seed-demo")
-    def seed_demo_command():
-        """Insert a few demo links so the dashboard is not empty in dev."""
-        from app.bootstrap_demo import seed_demo_links
-
-        print(seed_demo_links())
+    register_cli(app)
 
 
 def _warn_missing_secret(app: Flask) -> None:
@@ -245,4 +320,23 @@ def _warn_missing_secret(app: Flask) -> None:
             app.logger.warning(
                 "SECRET_KEY is not set. Sessions are insecure in production. "
                 "Set the SECRET_KEY environment variable."
+            )
+
+
+def _warn_weak_rate_limit_storage(app: Flask) -> None:
+    """Be explicit when rate limiting is only per-process.
+
+    ``memory://`` storage counts requests per instance. On a serverless platform
+    every cold instance starts from zero, so the configured limits are a soft
+    deterrent rather than a real brute-force defence. Set
+    ``RATELIMIT_STORAGE_URI`` to a Redis-compatible URI (for example an Upstash
+    Redis TLS endpoint) for shared counters. See README "Rate limiting".
+    """
+    uri = str(app.config.get("RATELIMIT_STORAGE_URI", "memory://"))
+    if uri.startswith("memory://"):
+        if not app.config.get("TESTING"):
+            app.logger.warning(
+                "Rate limits use in-process memory storage; counters are NOT "
+                "shared between instances. Set RATELIMIT_STORAGE_URI to a "
+                "Redis-compatible URI for real protection."
             )

@@ -6,7 +6,7 @@
                             initial migration (which would fail on "table
                             already exists").
 
-Run with: python scripts/verify_bootstrap_paths.py
+Run with: python scripts/dev/verify_bootstrap_paths.py
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import os
 import sqlite3
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from sqlalchemy import inspect  # noqa: E402
 
@@ -78,6 +78,7 @@ def main() -> int:
         tables = set(inspect(db.engine).get_table_names())
         report("core tables exist", {"links", "clicks", "settings"} <= tables, str(tables))
         report("alembic_version stamped", current_revision(TMP) is not None)
+        report("first run applied migrations", result.migrated is True, result.summary())
 
         # Idempotent on a second run.
         again = init_database(run_migrations=True)
@@ -105,7 +106,7 @@ def main() -> int:
 
     app = fresh_app(TMP)
     with app.app_context():
-        result = init_database(run_migrations=True)
+        init_database(run_migrations=True)
         tables = set(inspect(db.engine).get_table_names())
         report("legacy schema still intact", {"links", "clicks", "settings"} <= tables, str(tables))
         report("legacy schema adopted and stamped", current_revision(TMP) is not None)

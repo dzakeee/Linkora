@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import functools
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
+from urllib.parse import urlsplit
 
 from flask import current_app, flash, redirect, request, session, url_for
 from werkzeug.wrappers import Response
@@ -51,6 +52,87 @@ def admin_required(view):
     return wrapper
 
 
+def safe_redirect_target(target: str | None, default: str) -> str:
+    """Return ``target`` only when it is a same-origin relative path.
+
+    Anything else (absolute URL, protocol-relative ``//host``, backslash
+    trickery, scheme-bearing path) falls back to ``default``. This is the single
+    open-redirect guard used by the login ``next`` parameter and by admin
+    actions that honour ``Referer``.
+
+    :param default: an already-built absolute path, e.g. ``url_for(...)``.
+    """
+    if not target:
+        return default
+    candidate = target.strip()
+    if not candidate.startswith("/") or candidate.startswith("//"):
+        return default
+    if "\\" in candidate:
+        return default
+    try:
+        parts = urlsplit(candidate)
+    except ValueError:
+        return default
+    if parts.scheme or parts.netloc:
+        return default
+    return candidate
+
+
+def safe_referrer(default: str) -> str:
+    """Same-origin-only version of ``request.referrer``.
+
+    ``Referer`` is attacker-influenced (a page on any domain can set it before
+    linking here), so it must go through :func:`safe_redirect_target`. Only the
+    path of the referrer is considered, because an external referrer would
+    otherwise send the administrator off-site after a POST.
+    """
+    referrer = request.referrer
+    if not referrer:
+        return default
+    try:
+        parts = urlsplit(referrer)
+    except ValueError:
+        return default
+    if parts.scheme or parts.netloc:
+        # Only a same-origin referrer may be honoured; anything else would send
+        # the administrator off-site after a POST.
+        origin = urlsplit(base_url())
+        if parts.netloc.lower() != origin.netloc.lower():
+            return default
+    candidate = parts.path or "/"
+    if parts.query:
+        candidate = f"{candidate}?{parts.query}"
+    return safe_redirect_target(candidate, default)
+
+
+def positive_int_arg(
+    name: str, *, default: int, minimum: int = 1, maximum: int | None = None
+) -> int:
+    """Read an integer query parameter, raising a 400 for non-numeric input.
+
+    Out-of-range values are clamped (a request for ``page=0`` is a harmless
+    mistake, not an attack), but ``page=abc`` is a client error and must not
+    surface as a 500 from ``int()``.
+    """
+    from app.errors import ValidationError
+
+    raw = request.args.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        raise ValidationError(
+            f"Parameter '{name}' harus berupa angka bulat.", field=name
+        ) from None
+    if value < minimum:
+        return minimum
+    if maximum is not None and value > maximum:
+        return maximum
+    return value
+
+
+
 def wants_json() -> bool:
     """True only when the client explicitly prefers JSON over HTML.
 
@@ -58,8 +140,12 @@ def wants_json() -> bool:
     and some bots) Werkzeug reports equal quality for JSON and HTML, and a
     non-strict ``>=`` would then answer an HTML-only public route such as
     ``/<alias>`` with a JSON body instead of the custom 404 page.
+
+    Any path containing ``/api/`` (``/admin/api/links``, ...) is a JSON
+    endpoint by construction, so its errors are JSON too - including the 400
+    raised for a malformed query parameter.
     """
-    if request.path.startswith("/api/"):
+    if "/api/" in request.path:
         return True
     accept = request.accept_mimetypes
     return accept["application/json"] > accept["text/html"]
@@ -134,28 +220,7 @@ def parse_datetime_local(value: str | None) -> datetime | None:
     return parsed.replace(tzinfo=app_timezone()).astimezone(timezone.utc)
 
 
-def parse_expiry_days(value: str | None) -> datetime | None:
-    """Convert a relative "expires in N days" choice into an absolute UTC time."""
-    if value is None:
-        return None
-    value = value.strip()
-    if not value or value.lower() in {"never", "none", "0"}:
-        return None
-    try:
-        days = int(value)
-    except ValueError as exc:
-        raise ValueError("Jumlah hari tidak valid.") from exc
-
-    max_days = int(current_app.config.get("MAX_EXPIRY_DAYS", 3650))
-    if days < 0:
-        raise ValueError("Jumlah hari tidak boleh negatif.")
-    if days > max_days:
-        raise ValueError(f"Maksimal {max_days} hari.")
-
-    return datetime.now(timezone.utc) + timedelta(days=days)
-
-
-def app_timezone() -> timezone:
+def app_timezone() -> tzinfo:
     """Return the configured application timezone.
 
     Uses ``zoneinfo`` when the IANA database is available (Linux/macOS and

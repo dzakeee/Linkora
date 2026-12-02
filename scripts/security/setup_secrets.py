@@ -5,7 +5,7 @@ This is the recommended alternative to hand-editing the file: input is hidden
 terminal. The values go straight into the gitignored file.
 
 Run:
-    python scripts/setup_secrets.py
+    python scripts/security/setup_secrets.py
 
 Press Enter on any prompt to keep the existing value.
 """
@@ -16,9 +16,9 @@ import getpass
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from scripts.deployment_secrets import SECRETS_PATH  # noqa: E402
+from scripts.lib.deployment_secrets import SECRETS_PATH  # noqa: E402
 
 TEMPLATE = """# Local secrets for Linkora deployment.
 #
@@ -42,7 +42,7 @@ def read_existing() -> dict[str, str]:
     }
     if not os.path.exists(SECRETS_PATH):
         return values
-    with open(SECRETS_PATH, "r", encoding="utf-8-sig") as handle:
+    with open(SECRETS_PATH, encoding="utf-8-sig") as handle:
         for line in handle:
             stripped = line.strip()
             if not stripped or stripped.startswith("#") or "=" not in stripped:
@@ -182,8 +182,8 @@ def main() -> int:
     print(f"  ADMIN_USERNAME  : {values['ADMIN_USERNAME']}")
     print(f"  ADMIN_PASSWORD  : terisi ({len(values['ADMIN_PASSWORD'])} karakter)")
     print("\nLangkah berikutnya:")
-    print("  python scripts/deploy_render.py --status")
-    print("  python scripts/deploy_render.py")
+    print("  python archive/render/deploy_render.py --status")
+    print("  python archive/render/deploy_render.py")
     return 0
 
 

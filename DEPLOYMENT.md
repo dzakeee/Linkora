@@ -16,7 +16,7 @@ flowchart LR
     A[1. Neon\nproject gratis] --> B[2. GitHub\npush source code]
     B --> C[3. .linkora-secrets\nisi kredensial]
     C --> D[4. Migrasi\nskema ke Neon]
-    D --> E[5. Deploy\nscripts/deploy_vercel.py]
+    D --> E[5. Deploy\nscripts/deploy/deploy_vercel.py]
     E --> F[6. Verifikasi\n54 pemeriksaan]
 ```
 
@@ -345,7 +345,7 @@ Required`, bahkan untuk **static site gratis**. Dibuktikan dengan empat probe
 (web service gratis dengan payload lengkap, payload legacy, static site gratis,
 dan kontrol plan berbayar) — semuanya 402, sementara `GET /users` dan
 `GET /owners` sukses. Ini gate level akun. Diagnostiknya ada di
-`scripts/diagnose_render_account.py` dan `scripts/probe_render_service_creation.py`.
+`archive/render/diagnose_render_account.py` dan `archive/render/probe_render_service_creation.py`.
 
 **Fly.io** — dokumentasi resminya menyatakan free plan **memerlukan kartu**:
 tanpa kartu hanya mendapat kredit $1 yang **kedaluwarsa dalam 7 hari**; $5/bulan

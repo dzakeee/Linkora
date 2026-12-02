@@ -3,7 +3,7 @@
 Vercel's log stream returns one JSON object per line. This prints the message
 field of each so a stack trace is readable without paging through raw JSON.
 
-Run: python scripts/show_vercel_logs.py [domain]
+Run: python scripts/deploy/show_vercel_logs.py [domain]
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_DOMAIN = "https://linkora-ten-theta.vercel.app"
 
 

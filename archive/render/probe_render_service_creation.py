@@ -5,7 +5,7 @@ for each. All attempts use plan=free. Nothing is created if the account is
 gated; if an earlier probe unexpectedly succeeds, it is deleted immediately so
 no orphan service is left behind.
 
-Run: python scripts/probe_render_service_creation.py
+Run: python archive/render/probe_render_service_creation.py
 """
 
 from __future__ import annotations
@@ -14,10 +14,13 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+_HERE = os.path.abspath(os.path.dirname(__file__))
+_ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
+sys.path.insert(0, _ROOT)
+sys.path.insert(0, _HERE)
 
-from scripts.deployment_secrets import load_secrets  # noqa: E402
-from scripts.render_client import RenderClient, RenderError  # noqa: E402
+from scripts.lib.deployment_secrets import load_secrets  # noqa: E402
+from render_client import RenderClient, RenderError  # noqa: E402
 
 REPO = "https://github.com/dzakeee/Linkora"
 

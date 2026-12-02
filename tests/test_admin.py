@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.extensions import db
 from app.models import Click, Link, utcnow
-from tests.conftest import ADMIN_PASSWORD, ADMIN_USERNAME
+from tests.conftest import ADMIN_PASSWORD
 
 
 # ----------------------------------------------------------------------
@@ -442,3 +442,147 @@ def test_init_database_is_idempotent(app):
     assert second.created == []
     # Data survives repeated initialisation.
     assert Link.query.filter_by(alias="keepme").count() == 1
+
+
+# ----------------------------------------------------------------------
+# Query parameter validation (regression: ?page=abc used to raise a 500)
+# ----------------------------------------------------------------------
+def test_links_rejects_non_numeric_page(admin_client):
+    response = admin_client.get("/admin/links?page=abc")
+    assert response.status_code == 400
+    assert b"500" not in response.data[:200]
+
+
+def test_links_rejects_float_page(admin_client):
+    assert admin_client.get("/admin/links?page=1.5").status_code == 400
+
+
+def test_links_rejects_injection_in_page(admin_client):
+    assert admin_client.get("/admin/links?page=1%20OR%201=1").status_code == 400
+
+
+def test_links_clamps_page_zero_to_first_page(admin_client):
+    response = admin_client.get("/admin/links?page=0")
+    assert response.status_code == 200
+
+
+def test_links_clamps_negative_page(admin_client):
+    assert admin_client.get("/admin/links?page=-3").status_code == 200
+
+
+def test_api_links_rejects_non_numeric_limit(admin_client):
+    response = admin_client.get("/admin/api/links?limit=abc")
+    assert response.status_code == 400
+    assert response.get_json()["ok"] is False
+
+
+def test_api_links_clamps_limit_to_the_maximum(admin_client, app):
+    for index in range(5):
+        db.session.add(Link(alias=f"batas{index}", original_url="https://example.com/x"))
+    db.session.commit()
+
+    response = admin_client.get("/admin/api/links?limit=99999")
+    assert response.status_code == 200
+    assert len(response.get_json()["items"]) <= 200
+
+
+def test_api_stats_rejects_non_numeric_limit(admin_client):
+    # /admin/api/stats takes no pagination, but an unknown junk param is ignored
+    # rather than crashing.
+    assert admin_client.get("/admin/api/stats?limit=abc").status_code == 200
+
+
+# ----------------------------------------------------------------------
+# Safe redirects (regression: toggle honoured a raw Referer header)
+# ----------------------------------------------------------------------
+def test_toggle_ignores_external_referrer(admin_client, sample_link):
+    response = admin_client.post(
+        f"/admin/links/{sample_link.id}/toggle",
+        headers={"Referer": "https://evil.example.com/steal"},
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/admin/links")
+    assert "evil.example.com" not in response.headers["Location"]
+
+
+def test_toggle_ignores_protocol_relative_referrer(admin_client, sample_link):
+    response = admin_client.post(
+        f"/admin/links/{sample_link.id}/toggle",
+        headers={"Referer": "//evil.example.com/admin"},
+    )
+    assert "evil.example.com" not in response.headers["Location"]
+
+
+def test_toggle_keeps_same_origin_referrer(admin_client, sample_link):
+    response = admin_client.post(
+        f"/admin/links/{sample_link.id}/toggle",
+        headers={"Referer": "https://linkora.test/admin/links?status=active"},
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/admin/links?status=active")
+
+
+def test_toggle_falls_back_without_referrer(admin_client, sample_link):
+    response = admin_client.post(f"/admin/links/{sample_link.id}/toggle")
+    assert response.headers["Location"].endswith("/admin/links")
+
+
+# ----------------------------------------------------------------------
+# Analytics aggregation
+# ----------------------------------------------------------------------
+def test_api_stats_aggregates_every_click_in_the_window(admin_client, app):
+    link = Link(alias="agregasi", original_url="https://example.com/a")
+    db.session.add(link)
+    db.session.flush()
+    # More rows than any single page would load.
+    for _ in range(60):
+        db.session.add(Click(link_id=link.id, device_type="desktop", browser="Chrome"))
+    for _ in range(40):
+        db.session.add(Click(link_id=link.id, device_type="mobile", browser="Safari"))
+    db.session.commit()
+
+    payload = admin_client.get("/admin/api/stats").get_json()
+
+    assert payload["device"] == {"desktop": 60, "mobile": 40}
+    assert payload["browser"] == {"Chrome": 60, "Safari": 40}
+    assert sum(payload["series"]["values"]) == 100
+    assert len(payload["series"]["labels"]) == 30
+
+
+def test_link_detail_breakdown_covers_more_than_the_visible_table(admin_client, app):
+    link = Link(alias="rinci", original_url="https://example.com/b")
+    db.session.add(link)
+    db.session.flush()
+    for index in range(70):
+        db.session.add(
+            Click(
+                link_id=link.id,
+                device_type="desktop" if index % 2 else "mobile",
+                browser="Chrome",
+                os_name="Windows",
+            )
+        )
+    db.session.commit()
+
+    response = admin_client.get(f"/admin/links/{link.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    # The SQL aggregation reports all 70 clicks even though the table shows 50.
+    assert "70" in html
+
+
+# ----------------------------------------------------------------------
+# Template context (regression: admin_logged_in was never provided)
+# ----------------------------------------------------------------------
+def test_admin_navigation_shows_the_logged_in_menu(admin_client):
+    html = admin_client.get("/admin/").get_data(as_text=True)
+    assert "Logout" in html
+    assert "Kelola Link" in html
+    assert "Login Admin" not in html
+
+
+def test_anonymous_navigation_offers_login(client):
+    html = client.get("/").get_data(as_text=True)
+    assert "Login Admin" in html
+    assert "Logout" not in html

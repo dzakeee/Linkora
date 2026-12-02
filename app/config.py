@@ -2,8 +2,8 @@
 
 All sensitive values are read from environment variables so that nothing
 secret ever lives in source control. Local development falls back to a
-SQLite file; production (Render) must supply ``DATABASE_URL`` pointing at
-Neon PostgreSQL.
+SQLite file; production (Vercel serverless, or self-hosted gunicorn) must
+supply ``DATABASE_URL`` pointing at Neon PostgreSQL.
 """
 
 from __future__ import annotations
@@ -108,16 +108,20 @@ def _build_engine_options(uri: str, raw_url: str | None) -> dict:
     """Engine options tuned per backend.
 
     SQLite cannot accept QueuePool sizing arguments, so those are only applied
-    to PostgreSQL. ``prepare_threshold=None`` disables psycopg's automatic
-    server-side prepared statements, which is mandatory behind Neon's
-    PgBouncer pooler endpoint.
+    to PostgreSQL.
+
+    ``prepare_threshold=None`` disables psycopg's automatic server-side prepared
+    statements. That is *mandatory* behind Neon's PgBouncer pooler endpoint
+    (prepared statements are bound to one backend connection, and the pooler
+    moves queries between backends), and unnecessary for a direct connection -
+    so it is applied only when the hostname really is a pooler.
     """
     if not _is_postgres(uri):
         return {"pool_pre_ping": True}
 
-    connect_args: dict = {}
-    if _uses_neon_pooler(raw_url) or raw_url:
-        connect_args = {"prepare_threshold": None, "connect_timeout": 10}
+    connect_args: dict = {"connect_timeout": 10}
+    if _uses_neon_pooler(raw_url or uri):
+        connect_args["prepare_threshold"] = None
 
     return {
         # Replace connections Neon closed while idle instead of erroring out.
@@ -165,7 +169,11 @@ class Config:
 
     # --- Rate limiting ---
     RATELIMIT_ENABLED = True
-    RATELIMIT_STORAGE_URI = "memory://"
+    #: Redis-compatible URI for shared counters across instances (Upstash,
+    #: ElastiCache, local Redis, ...). Empty/unset = per-process memory storage,
+    #: which on serverless is only a soft deterrent. Re-read at runtime by
+    #: ``app.create_app`` so a deploy can change it without a code edit.
+    RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "").strip() or "memory://"
     RATELIMIT_STRATEGY = "fixed-window"
     RATELIMIT_HEADERS_ENABLED = True
     RATELIMIT_DEFAULT = "600 per hour"
@@ -192,8 +200,10 @@ class Config:
     MAX_URL_LENGTH = 2048
     MAX_EXPIRY_DAYS = 3650
 
-    #: Number of trusted reverse proxies in front of the app. Render runs
-    #: exactly one, so a single hop is honoured for scheme/host/IP.
+    #: Number of trusted reverse proxies in front of the app. Both Vercel and
+    #: Render terminate TLS at their edge and forward exactly one hop, so a
+    #: single hop is honoured for scheme/host/IP. Set to 0 when running
+    #: gunicorn directly against the internet.
     TRUSTED_PROXY_COUNT = 1
 
     #: Blueprint ENABLE_HEALTHCHECK_* default behaviour
@@ -218,7 +228,8 @@ class ProductionConfig(Config):
     DEBUG = False
     SESSION_COOKIE_SECURE = True
     PREFERRED_URL_SCHEME = "https"
-    RATELIMIT_STORAGE_URI = "memory://"
+    #: Inherited from ``Config`` (env-driven). Deliberately not hard-coded here:
+    #: a production deploy is exactly where a shared Redis storage matters.
     RATELIMIT_DEFAULT = "300 per hour"
 
 
@@ -233,8 +244,11 @@ def _default_env_name() -> str:
     explicit = os.environ.get("APP_ENV") or os.environ.get("FLASK_ENV")
     if explicit:
         return explicit
-    # Render sets RENDER=true; its absence implies a developer machine.
-    return "production" if _bool_env("RENDER") else "development"
+    # Platform-managed runtimes always mean production: Vercel sets VERCEL=1,
+    # Render sets RENDER=true. Their absence implies a developer machine.
+    if _bool_env("VERCEL") or _bool_env("RENDER"):
+        return "production"
+    return "development"
 
 
 def get_config(name: str | None = None) -> type[Config]:

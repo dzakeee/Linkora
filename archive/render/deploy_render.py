@@ -17,9 +17,9 @@ What it does, in order:
 7. Verify      - hit /healthz publicly.
 
 Usage:
-    python scripts/deploy_render.py            # full deployment
-    python scripts/deploy_render.py --status   # report current state only
-    python scripts/deploy_render.py --logs     # tail the last deploy log
+    python archive/render/deploy_render.py            # full deployment
+    python archive/render/deploy_render.py --status   # report current state only
+    python archive/render/deploy_render.py --logs     # tail the last deploy log
 """
 
 from __future__ import annotations
@@ -35,15 +35,18 @@ import time
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+_HERE = os.path.abspath(os.path.dirname(__file__))
+_ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
+sys.path.insert(0, _ROOT)
+sys.path.insert(0, _HERE)
 
-from scripts.deployment_secrets import (  # noqa: E402
+from scripts.lib.deployment_secrets import (  # noqa: E402
     Secrets,
     SecretsMissingError,
     is_git_ignored,
     load_secrets,
 )
-from scripts.render_client import RenderClient, RenderError, Service  # noqa: E402
+from render_client import RenderClient, RenderError, Service  # noqa: E402
 
 REPO = "https://github.com/dzakeee/Linkora"
 BRANCH = "main"
@@ -555,7 +558,7 @@ def main(argv: list[str]) -> int:
     print(f"  Health payload    : {json.dumps(payload) if payload else 'not yet responding'}")
     print("=" * 68)
     print("\nNext: run the end-to-end verification with")
-    print(f"  python scripts/smoke_test.py {base_url} {secrets.admin_username} <ADMIN_PASSWORD>\\n")
+    print(f"  python scripts/dev/smoke_test.py {base_url} {secrets.admin_username} <ADMIN_PASSWORD>\\n")
     return 0
 
 

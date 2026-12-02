@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from urllib.parse import urlsplit
 
 from flask import (
     current_app,
@@ -17,23 +16,19 @@ from flask import (
 
 from app.auth import bp
 from app.extensions import limiter
+from app.helpers import safe_redirect_target
 from app.models import verify_admin_credentials
 
 logger = logging.getLogger(__name__)
 
 
 def _safe_next(target: str | None) -> str:
-    """Only allow same-origin relative redirect targets (open-redirect guard)."""
-    default = url_for("admin.dashboard")
-    if not target:
-        return default
-    candidate = target.strip()
-    if not candidate.startswith("/") or candidate.startswith("//"):
-        return default
-    parts = urlsplit(candidate)
-    if parts.scheme or parts.netloc or "\\" in candidate:
-        return default
-    return candidate
+    """Only allow same-origin relative redirect targets (open-redirect guard).
+
+    Thin wrapper around :func:`app.helpers.safe_redirect_target` so the guard
+    lives in exactly one place and is shared with the admin routes.
+    """
+    return safe_redirect_target(target, url_for("admin.dashboard"))
 
 
 @bp.route("/login", methods=["GET", "POST"])

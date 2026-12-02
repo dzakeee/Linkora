@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.errors import ValidationError
+from app.errors import UnsafeURLError, ValidationError
 from app.validators import normalize_url, validate_alias
 
 RESERVED = frozenset({"admin", "static", "api", "login"})
@@ -48,7 +48,7 @@ def test_normalize_url_trailing_dot_hostname_is_normalized():
     ],
 )
 def test_normalize_url_rejects_dangerous_schemes(raw):
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeURLError):
         normalize_url(raw)
 
 
@@ -66,22 +66,22 @@ def test_normalize_url_rejects_dangerous_schemes(raw):
     ],
 )
 def test_normalize_url_rejects_private_and_internal_hosts(raw):
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeURLError):
         normalize_url(raw)
 
 
 def test_normalize_url_rejects_embedded_credentials():
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeURLError):
         normalize_url("https://user:password@evil.example.com/")
 
 
 def test_normalize_url_rejects_control_characters():
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeURLError):
         normalize_url("https://example.com/\r\nX-Injected: 1")
 
 
 def test_normalize_url_rejects_overlong_input():
-    with pytest.raises(Exception):
+    with pytest.raises(UnsafeURLError):
         normalize_url("https://example.com/" + "a" * 5000)
 
 

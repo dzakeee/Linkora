@@ -4,7 +4,7 @@ Prints the login page's cookie, the CSRF token length, the POST response
 status, and the first part of the response body. No credentials are printed.
 
 Run:
-    python scripts/diagnose_login.py https://<host> admin <password>
+    python scripts/dev/diagnose_login.py https://<host> admin <password>
 """
 
 from __future__ import annotations

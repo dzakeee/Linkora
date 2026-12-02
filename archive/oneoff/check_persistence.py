@@ -1,7 +1,7 @@
 """Verify database state persists across process restarts.
 
 Run while the app is running (reads are safe alongside it):
-    python scripts/check_persistence.py [db_path]
+    python archive/oneoff/check_persistence.py [db_path]
 """
 
 from __future__ import annotations

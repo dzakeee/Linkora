@@ -44,9 +44,6 @@ def test_homepage_degrades_gracefully_without_database(app):
     db.engine.dispose()
 
     # Point the session at a broken engine to simulate an unreachable database.
-    with app.app_context():
-        original = app.config["SQLALCHEMY_DATABASE_URI"]
-
     try:
         db.drop_all()
         response = client.get("/")
@@ -155,10 +152,9 @@ def test_qr_encodes_the_public_base_url(client, sample_link):
 
     from PIL import Image
 
-    from app.qr import qr_png_bytes
-
     # Rebuild the same payload the route builds and confirm it decodes to BASE_URL.
     from app.helpers import base_url
+    from app.qr import qr_png_bytes
 
     with client.application.test_request_context("/qr/dzaky.png"):
         target = sample_link.short_url(base_url())
