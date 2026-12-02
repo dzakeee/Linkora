@@ -13,6 +13,12 @@ render-env-for-dashboard.env
 
 # --- Vercel ---
 .vercel/
+# `vercel build` and `vercel env pull` generate these locally. Committing
+# pyproject.toml is dangerous: Vercel generates it from the local interpreter
+# (this machine has 3.14, which has no psycopg-binary wheel), and the stale
+# `requires-python` then breaks the remote build.
+pyproject.toml
+.env*.local
 
 secrets/
 .env

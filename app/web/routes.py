@@ -28,7 +28,7 @@ from app import analytics
 from app.bootstrap import healthcheck
 from app.extensions import db, limiter
 from app.models import Click, Link
-from app.public import bp
+from app.web import bp
 from app.qr import qr_png_bytes, qr_svg_bytes
 
 logger = logging.getLogger(__name__)
@@ -63,18 +63,18 @@ def home():
         db.session.rollback()
         logger.warning("Landing page stats unavailable; showing zeros", exc_info=True)
 
-    return render_template("public/home.html", stats=stats)
+    return render_template("web/home.html", stats=stats)
 
 
 @bp.get("/about")
 def about():
     """Static explanation of the service, its rules and its limits."""
-    return render_template("public/about.html")
+    return render_template("web/about.html")
 
 
 @bp.get("/terms")
 def terms():
-    return render_template("public/terms.html")
+    return render_template("web/terms.html")
 
 
 # ----------------------------------------------------------------------

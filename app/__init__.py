@@ -104,8 +104,8 @@ def _init_extensions(app: Flask) -> None:
 def _register_blueprints(app: Flask) -> None:
     from app.admin import bp as admin_bp
     from app.auth import bp as auth_bp
-    from app.public import bp as public_bp
-    from app.public.routes import register_catch_all
+    from app.web import bp as public_bp
+    from app.web.routes import register_catch_all
 
     app.register_blueprint(public_bp)
     app.register_blueprint(auth_bp, url_prefix="/auth")
