@@ -1,11 +1,11 @@
-# DEPLOYMENT.md — Linkora ke Render + Neon (Rp0)
+# DEPLOYMENT.md — Linkora ke Vercel Hobby + Neon (Rp0, tanpa kartu)
 
-Panduan operasional langkah demi langkah. Semua layanan di dokumen ini punya
-**free tier permanen tanpa kartu kredit**.
+Panduan operasional langkah demi langkah. Kedua layanan punya **free tier
+permanen tanpa kartu kredit**.
 
-> **PENTING:** Jangan pernah menempelkan password, connection string, atau
-> `SECRET_KEY` ke dalam chat, issue, atau commit. Nilai rahasia hanya dimasukkan
-> langsung ke dashboard Render.
+> **PENTING:** Jangan menempelkan password, connection string, atau
+> `SECRET_KEY` ke chat, issue, atau commit. Semua nilai rahasia Linkora
+> ditulis ke file `.linkora-secrets` yang **gitignored**.
 
 ---
 
@@ -13,16 +13,14 @@ Panduan operasional langkah demi langkah. Semua layanan di dokumen ini punya
 
 ```mermaid
 flowchart LR
-    A[1. Neon\nbuat project gratis] --> B[2. Salin\nconnection string]
-    B --> C[3. GitHub\npush source code]
-    C --> D[4. Render\nNew Web Service]
-    D --> E[5. Isi env vars\n+ DATABASE_URL]
-    E --> F[6. Deploy\nbuild & start]
-    F --> G[7. Set BASE_URL\nke URL publik]
-    G --> H[8. Verifikasi\nsmoke test]
+    A[1. Neon\nproject gratis] --> B[2. GitHub\npush source code]
+    B --> C[3. .linkora-secrets\nisi kredensial]
+    C --> D[4. Migrasi\nskema ke Neon]
+    D --> E[5. Deploy\nscripts/deploy_vercel.py]
+    E --> F[6. Verifikasi\n54 pemeriksaan]
 ```
 
-Perkiraan waktu: 15–25 menit. Tidak ada langkah berbayar.
+Perkiraan waktu: 15–25 menit.
 
 ---
 
@@ -32,63 +30,45 @@ Perkiraan waktu: 15–25 menit. Tidak ada langkah berbayar.
 | --- | --- |
 | Akun GitHub | <https://github.com/signup> (gratis) |
 | Akun Neon | <https://neon.tech> — daftar dengan GitHub (gratis, tanpa kartu) |
-| Akun Render | <https://render.com> — daftar dengan GitHub (gratis, tanpa kartu) |
+| Akun Vercel | <https://vercel.com/signup> — daftar dengan GitHub (**Hobby plan, tanpa kartu**) |
 | Python 3.11+ | <https://python.org> |
 | Git | <https://git-scm.com> |
 
-**Jika proses berhenti karena memerlukan login/OAuth:** selesaikan login
-tersebut di browser, lalu lanjutkan ke langkah berikutnya. Tidak ada tool yang
-dapat melakukan login atas nama Anda.
+**Jika proses berhenti karena memerlukan login/OAuth:** selesaikan login di
+browser, lalu lanjutkan. Tidak ada tool yang dapat melakukan login atas nama
+Anda.
 
 ---
 
 ## Langkah 1 — Buat Database Neon
 
-1. Buka <https://console.neon.tech> → **Sign up** dengan akun GitHub.
-2. Klik **Create project** dan isi:
+1. Buka <https://console.neon.tech> → **Sign up** dengan GitHub.
+2. **Create project**:
 
-   | Field | Nilai yang disarankan |
+   | Field | Nilai |
    | --- | --- |
    | Project name | `linkora` |
-   | Region | `AWS ap-southeast-1` (Singapore) — terdekat dari Indonesia |
-   | PostgreSQL version | 16 (default) |
+   | Region | `AWS ap-southeast-1` (Singapore) |
+   | PostgreSQL version | 16 atau lebih baru |
 
-3. Setelah project dibuat, buka **Connection Details** (atau **Dashboard → Connect**).
-4. Pilih **Branch:** `main`, **Database:** `neondb`, **Role:** default.
-5. **Penting:** aktifkan toggle **Connection pooling**. Hostname akan berubah
-   menjadi mengandung `-pooler`. Ini yang harus dipakai Linkora.
-6. Salin connection string. Bentuknya:
+3. Buka **Connection Details**.
+4. **Penting:** aktifkan toggle **Connection pooling**. Hostname akan berubah
+   mengandung `-pooler` — inilah yang harus dipakai.
+5. Salin connection string lengkap (termasuk `?sslmode=require`).
+6. Simpan sementara di tempat aman; jangan commit ke Git.
 
-   ```
-   postgresql://neondb_owner:AbCdEf123456@ep-cool-name-123456-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
-   ```
+Bentuk yang benar:
 
-   > Simpan di tempat aman untuk sementara (password manager). Jangan commit ke Git.
-
-### Verifikasi koneksi (opsional, dari komputer sendiri)
-
-```powershell
-.\.venv\Scripts\python.exe -c "
-import os
-os.environ['DATABASE_URL'] = '<tempel-connection-string-di-sini-jangan-disimpan>'
-from sqlalchemy import create_engine, text
-from app.config import normalize_database_url
-url = normalize_database_url(os.environ['DATABASE_URL'])
-engine = create_engine(url, connect_args={'connect_timeout': 10})
-print('driver:', url.split('://')[0])
-with engine.connect() as c:
-    print('server:', c.execute(text('SELECT version()')).scalar()[:60])
-"
 ```
-
-Output yang diharapkan: `driver: postgresql+psycopg` dan versi PostgreSQL.
+postgresql://neondb_owner:AbCdEf123456@ep-cool-name-123456-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
+```
 
 ### Batasan Neon Free
 
 - 1 project, 10 branch, 0.5 GB storage.
-- 191.9 jam compute/bulan; compute **di-suspend saat idle** (ini normal).
+- 191.9 jam compute/bulan; compute **di-suspend saat idle** (normal).
 - Riwayat point-in-time restore 6 jam.
-- Tidak ada auto-scale dan tidak ada biaya otomatis.
+- Tidak ada auto-scale, tidak ada biaya otomatis.
 
 ---
 
@@ -97,239 +77,290 @@ Output yang diharapkan: `driver: postgresql+psycopg` dan versi PostgreSQL.
 ```powershell
 cd "D:\Apps & Tools\Dev\Linkora"
 
-# Pastikan .env tidak ikut ter-commit
-git status --short | Select-String '\.env$'
-# (tidak boleh ada output)
+# Pastikan tidak ada file rahasia yang ikut
+git status --short | Select-String '\.env$|linkora-secrets$|dashboard\.env$'
+# (harus kosong)
 
 git init -b main
 git add .
-git commit -m "Linkora: URL shortener platform (Flask + Neon + Render)"
-```
-
-Buat repository baru di <https://github.com/new>:
-
-- **Repository name:** `Linkora`
-- **Visibility:** Public atau Private (keduanya gratis dan keduanya **bisa**
-  di-deploy ke Render free tier)
-- Jangan centang "Add a README" (repo sudah punya)
-
-```powershell
+git commit -m "Linkora: URL shortener platform"
 git remote add origin https://github.com/<USERNAME>/Linkora.git
 git push -u origin main
 ```
 
-Jika diminta autentikasi, gunakan **Personal Access Token** (Settings →
-Developer settings → Tokens (classic) → scope `repo`), bukan password akun.
+Untuk autentikasi gunakan **Personal Access Token** (scope `repo`), bukan
+password akun.
 
 ---
 
-## Langkah 3 — Deploy di Render
+## Langkah 3 — Isi Kredensial Lokal
 
-### Opsi A — Blueprint (disarankan)
-
-Repo sudah menyertakan `render.yaml`, jadi Render dapat mengonfigurasi
-segalanya otomatis.
-
-1. Buka <https://dashboard.render.com> → **New** → **Blueprint**.
-2. Hubungkan akun GitHub bila diminta, lalu pilih repository `Linkora`.
-3. Render menampilkan service `linkora` dan meminta nilai untuk variabel yang
-   ditandai `sync: false`. Isi:
-
-   | Key | Nilai |
-   | --- | --- |
-   | `SECRET_KEY` | hasil `python scripts/generate_password_hash.py` (baris `SECRET_KEY=`) |
-   | `DATABASE_URL` | connection string **pooled** dari Neon (langkah 1) |
-   | `ADMIN_USERNAME` | username pilihan Anda, mis. `admin` |
-   | `ADMIN_PASSWORD_HASH` | hasil `python scripts/generate_password_hash.py` (baris `ADMIN_PASSWORD_HASH=`) |
-   | `BASE_URL` | biarkan **kosong** untuk sekarang |
-
-4. Plan harus menunjukkan **Free**. Klik **Apply**.
-
-### Opsi B — Web Service manual
-
-1. <https://dashboard.render.com> → **New** → **Web Service** → pilih repo.
-2. Isi konfigurasi:
-
-   | Field | Nilai |
-   | --- | --- |
-   | Name | `linkora` |
-   | Region | Singapore |
-   | Branch | `main` |
-   | Runtime | Python 3 |
-   | **Instance Type** | **Free** |
-   | Build Command | `pip install --upgrade pip && pip install -r requirements.txt` |
-   | **Start Command** | `gunicorn run:app --workers 1 --threads 4 --timeout 60` |
-   | Health Check Path | `/healthz` |
-
-3. **Environment → Add Environment Variable**, tambahkan satu per satu:
-
-   ```text
-   PYTHON_VERSION            3.11.9
-   APP_ENV                   production
-   TZ                        Asia/Jakarta
-   SKIP_DB_BOOTSTRAP         0
-   PYTHONUNBUFFERED          1
-   SECRET_KEY                <hasil generate>
-   DATABASE_URL              <neon pooled connection string>
-   ADMIN_USERNAME            admin
-   ADMIN_PASSWORD_HASH       <hasil generate>
-   BASE_URL                  (kosongkan dulu)
-   ```
-
-4. **Create Web Service**.
-
-> **Jangan** memilih plan Starter/Standard, dan jangan menambahkan kartu
-> pembayaran. Free tier cukup untuk Linkora.
-
-### Membaca build log
-
-Build pertama memakan 2–5 menit. Yang harus terlihat:
-
-```
-==> Running build command 'pip install --upgrade pip && pip install -r requirements.txt'
-Successfully installed Flask-3.0.3 ... gunicorn-22.0.0 ... psycopg-3.2.3 ...
-==> Build successful 🎉
-==> Running 'gunicorn run:app ...'
-[INFO] in bootstrap: Created missing tables: links, settings, clicks      <- jika DB baru
-[INFO] in migration: Running upgrade  -> c4fb82360606, initial schema ...  <- jika DB baru
-[INFO] in bootstrap: init-database alembic upgrade applied
-==> Your service is live 🎉
-```
-
-Setelah deploy pertama, log berikutnya hanya akan berisi `init-database nothing
-to do` — bukti bahwa migrasi tidak dijalankan ulang dan data tidak disentuh.
-
-### Jika build gagal
-
-| Gejala di log | Penyebab | Perbaikan |
-| --- | --- | --- |
-| `ModuleNotFoundError: No module named 'fcntl'` | Menjalankan `python run.py` alih-alih gunicorn | Pastikan Start Command = `gunicorn run:app ...` |
-| `psycopg.OperationalError: connection ... timeout` | `DATABASE_URL` salah atau compute Neon suspended | Cek connection string; buka Neon console untuk membangunkan compute |
-| `sslmode` / SSL required | Parameter query hilang | Salin ulang connection string lengkap dengan `?sslmode=require` |
-| `relation "links" already exists` | Skema ada tapi `alembic_version` kosong | Sudah ditangani otomatis (Linkora mengadopsi skema dan stamping HEAD). Jika masih terjadi, set `SKIP_DB_BOOTSTRAP=1` sekali, lalu jalankan migrasi manual |
-| `prepared statement ... does not exist` | Memakai endpoint pooler tanpa menonaktifkan prepared statements | Sudah ditangani otomatis. Pastikan `DATABASE_URL` mengandung `-pooler` agar terdeteksi |
-| Build sukses tapi service tidak hidup | Health check gagal | Pastikan path health check `/healthz` (bukan `/`) |
-
-Verifikasi cepat setelah perbaikan:
+File `.linkora-secrets` adalah sumber tunggal untuk seluruh kredensial
+deployment. File ini **gitignored** dan tidak pernah dikirim ke jaringan
+selain ke API penyedia layanan yang bersangkutan.
 
 ```powershell
-curl https://<nama-service>.onrender.com/healthz
+Copy-Item .linkora-secrets.example .linkora-secrets
+
+# Cara A: script interaktif (input tersembunyi, tidak dicetak)
+.\.venv\Scripts\python.exe scripts\setup_secrets.py
+
+# Cara B: edit .linkora-secrets langsung, lalu
+.\.venv\Scripts\python.exe scripts\check_secrets.py
+```
+
+Isi yang dibutuhkan:
+
+| Key | Nilai |
+| --- | --- |
+| `DATABASE_URL` | connection string **pooled** Neon (langkah 1) |
+| `ADMIN_USERNAME` | username pilihan, mis. `admin` |
+| `ADMIN_PASSWORD` | password login admin, **minimal 12 karakter** |
+| `RENDER_API_KEY` | opsional (tidak dipakai di jalur Vercel) |
+| `VERCEL_TOKEN` | opsional; jika kosong, gunakan `vercel login` |
+
+`check_secrets.py` mencetak laporan **ter-redaksi** (hanya host database,
+prefix key, dan panjang password) sehingga aman dilihat sekilas.
+
+---
+
+## Langkah 4 — Migrasi Skema ke Neon
+
+Vercel bersifat serverless dan tidak menjalankan migrasi saat request (agar
+setiap request cepat dan tidak ada race antar instance). Migrasi diterapkan
+sekali dari mesin Anda:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\migrate_remote.py
+```
+
+Output yang diharapkan:
+
+```
+  alembic head    : c4fb82360606
+  current revision: None
+  tables before   : (none)
+Applying migrations...
+  init-database alembic upgrade applied
+  current revision: c4fb82360606
+  tables after    : ['alembic_version', 'clicks', 'links', 'settings']
+  links table rows: 0
+```
+
+Verifikasi kapan saja:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\check_remote_db.py
 ```
 
 ---
 
-## Langkah 4 — Set `BASE_URL`
+## Langkah 5 — Deploy ke Vercel
 
-1. Salin URL publik dari Render, mis. `https://linkora-abcd.onrender.com`.
-2. Render Dashboard → service → **Environment** → edit `BASE_URL` → simpan.
-3. Render akan redeploy otomatis (± 1 menit).
+### 5a. Autentikasi
 
-Mengapa penting: `BASE_URL` menentukan isi short URL di dashboard dan payload
-QR code. Tanpa itu Linkora menurunkannya dari header request, yang tetap benar
-tetapi kurang eksplisit dan bisa keliru bila ada custom domain di depan proxy.
+```powershell
+vercel login
+```
+
+Pilih **Continue with GitHub** → selesaikan di browser. Tim harus berada di
+plan **Hobby** (gratis). Cek dengan:
+
+```powershell
+vercel teams ls
+# kolom Plan harus "hobby"
+```
+
+Alternatif tanpa login CLI: buat token di
+<https://vercel.com/account/tokens>, lalu tambahkan `VERCEL_TOKEN=...` di
+`.linkora-secrets`.
+
+### 5b. Deploy
+
+```powershell
+.\.venv\Scripts\python.exe scripts\deploy_vercel.py
+```
+
+Script melakukan:
+
+1. Preflight: memastikan `.linkora-secrets` ada dan **gitignored**.
+2. Autentikasi Vercel.
+3. Migrasi Neon.
+4. Link/create project `linkora`.
+5. Push 9 environment variables (`SECRET_KEY` dan
+   `ADMIN_PASSWORD_HASH` dibuat lokal; password mentah tidak diunggah).
+6. Deploy ke production.
+7. Set `BASE_URL` ke URL publik hasil deploy, lalu redeploy.
+8. Verifikasi `/healthz`, homepage, dan aset statis dari internet.
+
+### 5c. Konfigurasi yang dipakai
+
+`vercel.json` (bentuk `services` yang diwajibkan Vercel CLI 68):
+
+```json
+{
+  "regions": ["sin1"],
+  "services": { "linkora": { "root": ".", "entrypoint": "wsgi:app" } },
+  "rewrites": [{ "source": "/(.*)", "destination": { "service": "linkora" } }]
+}
+```
+
+| Setelan | Nilai |
+| --- | --- |
+| Entry point | `wsgi.py` → `app` (WSGI callable) |
+| Runtime | Python 3.13 (dari `.python-version`) |
+| Region | `sin1` (Singapore, dekat Neon) |
+| Static | Dilayani Flask dari `app/static` |
+
+> **Catatan penting:** `TZ` tidak dapat diatur di Vercel (nama direservasi
+> platform). Aplikasi sudah memakai `Asia/Jakarta` sebagai default.
 
 ---
 
-## Langkah 5 — Verifikasi
+## Verifikasi (Self-Check Wajib)
+
+Setelah deploy sukses — pastikan **tidak** melaporkan sukses sebelum ini lulus:
 
 ```powershell
-$BASE = "https://linkora-abcd.onrender.com"
+# 54 pemeriksaan end-to-end terhadap URL publik
+.\.venv\Scripts\python.exe scripts\smoke_test.py https://<project>.vercel.app
 
-# 1. Health check
-curl "$BASE/healthz"
+# Status runtime
+.\.venv\Scripts\python.exe scripts\show_vercel_logs.py
 
-# 2. Homepage
-curl -I "$BASE/"
-
-# 3. Dashboard harus meminta login
-curl -I "$BASE/admin/"
-
-# 4. Uji end-to-end lengkap (52 pemeriksaan)
-python scripts/smoke_test.py $BASE admin "PasswordKamu"
+# Skema & jumlah baris di Neon
+.\.venv\Scripts\python.exe scripts\check_remote_db.py
 ```
 
 Output akhir yang diharapkan:
 
 ```
-PASSED: 52    FAILED: 0
+PASSED: 54    FAILED: 0
 ```
 
 ### Checklist manual
 
-- [ ] Homepage terbuka di browser (bukan hanya curl).
-- [ ] Login admin berhasil di `/auth/login`.
+- [ ] Homepage terbuka di browser internet (bukan localhost).
+- [ ] Login admin berhasil.
 - [ ] Dashboard menampilkan statistik dan grafik.
 - [ ] Link baru dengan custom alias dapat dibuat.
-- [ ] Alias duplikat ditolak dengan pesan jelas.
-- [ ] Membuka short URL dari perangkat/jaringan lain berhasil redirect.
-- [ ] Jumlah klik bertambah setelah mengunjungi short URL.
-- [ ] QR code dapat diunduh (PNG) dan berisi URL publik.
-- [ ] Link dengan kedaluwarsa kemarin menampilkan halaman 410.
-- [ ] Edit mengubah tujuan redirect.
-- [ ] Delete menghapus link dan riwayat kliknya.
-- [ ] Restart service (Render → Manual Deploy → Restart) lalu pastikan data
-      masih ada.
-- [ ] Tidak ada error kritis di log Render.
+- [ ] Alias duplikat dan alias reserved ditolak.
+- [ ] Membuka short URL dari perangkat lain berhasil redirect.
+- [ ] Jumlah klik bertambah setelah kunjungan.
+- [ ] QR code dapat diunduh dan berisi URL publik.
+- [ ] Link kedaluwarsa menampilkan halaman 410.
+- [ ] Edit mengubah tujuan redirect; delete menghapus riwayat klik.
+- [ ] **Redeploy → data tetap ada** (dijalankan otomatis oleh smoke test).
+- [ ] Tidak ada error kritis di log Vercel.
 
 ---
 
 ## Update Aplikasi
 
 ```powershell
-# 1. Test lokal dulu
+# 1. Uji lokal
 .\.venv\Scripts\python.exe -m pytest -q
 
-# 2. Push
-git add -A
-git commit -m "Deskripsi perubahan"
-git push
+# 2. Deploy
+.\.venv\Scripts\python.exe scripts\deploy_vercel.py --skip-migrate
 ```
 
-Render mem-build ulang otomatis. Migrasi baru diterapkan saat startup.
-
-### Menambah migrasi saat model berubah
+Jika model database berubah:
 
 ```powershell
-python -m flask --app run.py db migrate -m "tambah kolom X"
-python -m flask --app run.py db upgrade
-git add migrations/ app/models.py
-git commit -m "Migrasi: tambah kolom X"
+python -m flask --app run.py db migrate -m "deskripsi perubahan"
+.\.venv\Scripts\python.exe scripts\migrate_remote.py
+git add migrations/
+git commit -m "Migrasi: deskripsi perubahan"
 git push
+.\.venv\Scripts\python.exe scripts\deploy_vercel.py --skip-migrate
+```
+
+Opsional: hubungkan repo agar setiap push otomatis deploy.
+
+```powershell
+vercel git connect --project linkora
 ```
 
 ---
 
-## Rollback
+## Troubleshooting
 
-1. **Kode:** Render Dashboard → **Events** → pilih deploy sebelumnya → **Rollback**.
-2. **Database:** Alembic mendukung downgrade, tetapi untuk data produksi lebih
-   aman restore dari Neon branching/point-in-time (6 jam terakhir pada free tier).
+| Gejala | Penyebab | Perbaikan |
+| --- | --- | --- |
+| `ModuleNotFoundError: No module named 'app.public'` | Vercel membuang direktori bernama `public/` dari bundle fungsi | Paket sudah dinamai `app/web`; **jangan** mengembalikannya ke `public` |
+| Build gagal: `requires-python = "==3.14.*"` | Sisa `pyproject.toml` dari `vercel build` lokal (dibuat dari interpreter mesin lokal) | Hapus `pyproject.toml`; sudah masuk `.gitignore` |
+| `psycopg-binary ... has no wheels with a matching Python version tag` | Interpreter di luar 3.8–3.13 | Pastikan `.python-version` berisi `3.13` |
+| `The name of your Environment Variable is reserved` | `TZ` direservasi Vercel | Jangan set `TZ`; aplikasi default `Asia/Jakarta` |
+| `A variable with the name X already exists` | `vercel env rm` gagal karena beda sintaks CLI | Hapus dengan `vercel env rm X --environment production --confirm-name X` |
+| `/healthz` mengembalikan 503/500 | Compute Neon suspended atau `DATABASE_URL` salah | Buka Neon console untuk membangunkan compute; jalankan `check_remote_db.py` |
+| Halaman 404 kosong tanpa HTML | Klien mengirim `Accept: */*` dan aplikasi mengira minta JSON | Sudah diperbaiki: perbandingan Accept bersifat strict |
+| Login POST → HTTP 400 (CSRF) | HTTPS POST tanpa header `Referer` (Flask-WTF SSL-strict) | Normal untuk browser; saat script, kirim `Referer` |
+| Data hilang setelah deploy | Ada kode yang menulis ke filesystem fungsi | Semua state ada di Neon; filesystem Vercel bersifat sementara |
+
+### Diagnostik tersedia
+
+```powershell
+.\.venv\Scripts\python.exe scripts\show_vercel_logs.py        # log runtime terbaca
+.\.venv\Scripts\python.exe scripts\diagnose_login.py https://host admin <pw>
+.\.venv\Scripts\python.exe scripts\check_remote_db.py         # skema Neon
+.\.venv\Scripts\python.exe scripts\verify_vercel_build.py     # konfigurasi offline
+```
 
 ---
 
 ## Pemantauan Kuota
 
-| Layanan | Halaman pemantauan |
+| Layanan | Halaman |
 | --- | --- |
+| Vercel | <https://vercel.com/dashboard> → **Usage** |
 | Neon | <https://console.neon.tech> → project → **Usage** |
-| Render | Dashboard → service → **Metrics** |
 
-Rekomendasi agar tetap dalam free tier:
+Rekomendasi agar tetap gratis:
 
-- Pantau **compute hours** Neon. Suspended compute tidak menagih jam.
-- Pantau **bandwidth** Render. Sebagian besar trafik Linkora hanya redirect
-  302 (payload sangat kecil), jadi 100 GB/bulan sangat longgar.
-- Jangan mengaktifkan fitur berbayar apa pun di kedua dashboard.
-- Jika ingin menghangatkan service, gunakan UptimeRobot gratis dengan interval
-  ≥ 10 menit, dan sadari bahwa ini memakan 750 jam layanan bulanan.
+- Pantau **Active CPU** Vercel (4 jam/bulan). Redirect 302 sangat ringan.
+- Pantau **compute hours** Neon; compute yang suspended tidak menagih jam.
+- Jangan mengaktifkan add-on berbayar di kedua dashboard.
+- Tidak ada metode pembayaran terpasang → tidak ada tagihan otomatis.
 
 ---
 
 ## Checklist Zero-Cost
 
-- [ ] Render: plan **Free**, tanpa kartu pembayaran terpasang.
-- [ ] Neon: project free tier, tanpa kartu pembayaran.
-- [ ] GitHub: repo publik/privat gratis.
-- [ ] Tidak ada domain berbayar — memakai subdomain `*.onrender.com`.
-- [ ] Tidak ada layanan pihak ketiga berbayar (analytics, CDN, dsb.).
-- [ ] Auto-upgrade / auto-scaling tidak diaktifkan.
+- [ ] Vercel: plan **Hobby**, tanpa kartu pembayaran.
+- [ ] Neon: free tier, tanpa kartu pembayaran.
+- [ ] GitHub: repo gratis.
+- [ ] Tidak ada domain berbayar — memakai `*.vercel.app`.
+- [ ] Tidak ada layanan pihak ketiga berbayar.
+- [ ] Auto-upgrade / add-on berbayar tidak diaktifkan.
+
+---
+
+## Catatan Riwayat: Mengapa Bukan Render atau Fly.io
+
+Sempat dicoba sebelum Vercel, keduanya gagal memenuhi syarat "Rp0 tanpa kartu":
+
+**Render** — API-nya menolak pembuatan service dengan `HTTP 402 Payment
+Required`, bahkan untuk **static site gratis**. Dibuktikan dengan empat probe
+(web service gratis dengan payload lengkap, payload legacy, static site gratis,
+dan kontrol plan berbayar) — semuanya 402, sementara `GET /users` dan
+`GET /owners` sukses. Ini gate level akun. Diagnostiknya ada di
+`scripts/diagnose_render_account.py` dan `scripts/probe_render_service_creation.py`.
+
+**Fly.io** — dokumentasi resminya menyatakan free plan **memerlukan kartu**:
+tanpa kartu hanya mendapat kredit $1 yang **kedaluwarsa dalam 7 hari**; $5/bulan
+hanya diberikan setelah menambahkan kartu. Melanggar syarat tanpa payment
+method.
+
+**Vercel Hobby** — dipilih karena bebas kartu dan cukup besar: 1 juta function
+invocations, 4 CPU-jam, 360 GB-jam memory, dan 100 GB transfer per bulan.
+
+Tiga bug nyata ditemukan dan diperbaiki selama proses ini (semuanya
+terdokumentasi di riwayat commit):
+
+1. `.gitignore` memuat pola `public/` yang membuat Vercel CLI meng-exclude
+   `app/public/` dari upload.
+2. Vercel bundler membuang direktori bernama `public/` dari bundle fungsi →
+   paket dinamai ulang menjadi `app/web`.
+3. `wants_json()` memakai perbandingan Accept yang tidak strict, sehingga
+   `Accept: */*` membuat halaman 404 kustom tidak tampil.
