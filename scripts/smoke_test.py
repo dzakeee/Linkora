@@ -108,7 +108,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _check_expired_remotely(client) -> bool:
+def _check_expired_remotely(client, alias: str) -> bool:
     """Expire a link through the application and assert the 410 response.
 
     Works against any deployment (including serverless, where the database
@@ -132,7 +132,6 @@ def _check_expired_remotely(client) -> bool:
     except Exception:
         return False
 
-    alias = "smoke-expiring"
     updated = 0
     try:
         with psycopg.connect(
@@ -219,11 +218,17 @@ def main() -> int:
     check("Chart.js bundled locally", b"/static/vendor/chart.umd.min.js" in body)
 
     print("\n[7] Create a custom short link")
+    # A run-unique alias keeps the suite idempotent: repeating it must not fail
+    # on a duplicate from a previous run.
+    import time as _time
+
+    run_id = str(int(_time.time()))
+    alias = f"smoke-{run_id}"
+
     status, _, body = client.get("/admin/links/new")
     token = client.csrf(body)
     check("create form renders", status == 200 and bool(token))
 
-    alias = "smoke-test-link"
     status, headers, body = client.post(
         "/admin/links/new",
         {
@@ -234,7 +239,7 @@ def main() -> int:
             "expires_at": "",
         },
     )
-    check("create link -> redirect", status == 302, f"got {status}")
+    check(f"create link /{alias} -> redirect", status == 302, f"got {status}")
 
     print("\n[8] Duplicate alias is rejected")
     status, _, body = client.get("/admin/links/new")
@@ -273,7 +278,6 @@ def main() -> int:
         headers.get("Location", ""),
     )
     check("redirect is not cached", "no-store" in headers.get("Cache-Control", ""))
-
     print("\n[12] Unknown alias -> 404")
     status, _, body = client.get("/this-alias-does-not-exist")
     check("unknown alias -> 404", status == 404, f"got {status}")
@@ -284,6 +288,7 @@ def main() -> int:
     )
 
     print("\n[13] Click analytics increments")
+    # Four extra visits on top of the redirect already exercised in step 11.
     for _ in range(4):
         client.get(f"/{alias}")
     status, _, body = client.get("/admin/api/links?limit=200")
@@ -309,36 +314,35 @@ def main() -> int:
     check("QR SVG -> 200", status == 200 and b"<svg" in body)
 
     print("\n[15] Search and filter")
-    status, _, body = client.get("/admin/links?q=smoke-test")
-    check("search finds the link", status == 200 and alias.encode() in body)
+    status, _, body = client.get(f"/admin/links?q={alias}")
+    check(f"search by alias finds /{alias}", status == 200 and alias.encode() in body)
+    status, _, body = client.get("/admin/links?q=example.com")
+    check("search by URL fragment returns results", status == 200 and b"example.com" in body)
     status, _, body = client.get("/admin/links?q=zzz-no-match-zzz")
     check("search with no match shows empty state", b"Tidak ada link ditemukan" in body)
     status, _, body = client.get("/admin/links?status=active&sort=clicks")
     check("status+sort filter works", status == 200)
 
     print("\n[16] Expiration")
-    # Create a short link whose lifetime is "0 days" is not allowed, so the
-    # expiry is exercised by creating a link with a 1-day lifetime and then
-    # confirming the app reports the remaining time. To test the expired path
-    # itself, the link is created with a past datetime, which the validator
-    # rejects - so instead we assert on a non-expiring link and rely on the
-    # unit tests for the 410 branch. When a database is reachable directly this
-    # block is upgraded to a real expiry check.
+    expiring_alias = f"expire-{run_id}"
     status, _, body = client.get("/admin/links/new")
     token = client.csrf(body)
     status, headers, _ = client.post(
         "/admin/links/new",
         {
             "csrf_token": token,
-            "alias": "smoke-expiring",
+            "alias": expiring_alias,
             "original_url": "https://example.com/expiring",
             "expires_at": "1",
         },
     )
-    check("create link with relative expiry -> redirect", status == 302, f"got {status}")
+    check(f"create link /{expiring_alias} with 1-day expiry -> redirect", status == 302, f"got {status}")
 
-    expired_checked = _check_expired_remotely(client)
-    if not expired_checked:
+    # Confirm it resolves while still valid.
+    status, _, _ = client.get(f"/{expiring_alias}")
+    check("non-expired link still redirects", status == 302, f"got {status}")
+
+    if not _check_expired_remotely(client, expiring_alias):
         print("       (skipped live 410 check: no direct database access)")
 
     print("\n[17] Edit")
