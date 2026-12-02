@@ -8,6 +8,8 @@
 .linkora-secrets
 .linkora-secrets.*
 !.linkora-secrets.example
+# Generated Render env file for manual dashboard entry (contains secrets).
+render-env-for-dashboard.env
 secrets/
 .env
 .env.*
