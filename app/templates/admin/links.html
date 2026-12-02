@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Kelola Link &middot; {{ app_name() }}{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+
+{% block content %}
+<div class="container section">
+  <header class="page-head">
+    <div>
+      <h1>Kelola Link</h1>
+      <p class="muted">{{ pagination.total }} link total.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('admin.create_link') }}">+ Link Baru</a>
+  </header>
+
+  <form class="card filter-bar" method="get" action="{{ url_for('admin.links') }}" role="search">
+    <div class="field field-grow">
+      <label class="sr-only" for="q">Cari link</label>
+      <input id="q" name="q" type="search" value="{{ search }}"
+             placeholder="Cari alias, URL, atau judul..." autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label class="sr-only" for="status">Status</label>
+      <select id="status" name="status">
+        {% for value, label in [
+          ('all','Semua status'), ('active','Aktif'), ('expiring','Segera kedaluwarsa'),
+          ('expired','Kedaluwarsa'), ('disabled','Nonaktif')
+        ] %}
+          <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label class="sr-only" for="sort">Urutkan</label>
+      <select id="sort" name="sort">
+        {% for value, label in [
+          ('newest','Terbaru'), ('oldest','Terlama'),
+          ('clicks','Paling banyak diklik'), ('alias','Alias A-Z')
+        ] %}
+          <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Terapkan</button>
+    {% if search or status != 'all' or sort != 'newest' %}
+      <a class="btn btn-ghost" href="{{ url_for('admin.links') }}">Reset</a>
+    {% endif %}
+  </form>
+
+  {% if links %}
+    <div class="table-wrap card">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Alias</th>
+            <th scope="col">Tujuan</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num">Klik</th>
+            <th scope="col">Dibuat</th>
+            <th scope="col" class="actions-col">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for link in links %}
+            <tr>
+              <td data-label="Alias">
+                <a class="link-alias" href="{{ url_for('admin.link_detail', link_id=link.id) }}">/{{ link.alias }}</a>
+                {% if link.title %}<span class="cell-sub muted small">{{ link.title }}</span>{% endif %}
+              </td>
+              <td data-label="Tujuan">
+                <span class="truncate" title="{{ link.original_url }}">{{ link.original_url }}</span>
+              </td>
+              <td data-label="Status">
+                {% include "admin/_status_badge.html" %}
+                {% if link.expires_at %}
+                  <span class="cell-sub muted small">s/d {{ link.expires_at | localtime('%d %b %Y') }}</span>
+                {% endif %}
+              </td>
+              <td data-label="Klik" class="num">{{ link.click_count }}</td>
+              <td data-label="Dibuat" class="nowrap">{{ link.created_at | localtime('%d %b %Y') }}</td>
+              <td data-label="Aksi" class="actions-col">
+                <div class="row-actions">
+                  <button type="button" class="btn btn-ghost btn-xs"
+                          data-copy="{{ link.short_url(base_url()) }}"
+                          title="Salin short URL">Copy</button>
+                  <a class="btn btn-ghost btn-xs" href="{{ url_for('public.qr_code', alias=link.alias, fmt='png') }}?download=1"
+                     title="Unduh QR code">QR</a>
+                  <a class="btn btn-ghost btn-xs" href="{{ url_for('admin.edit_link', link_id=link.id) }}">Edit</a>
+                  <form method="post" action="{{ url_for('admin.toggle_link', link_id=link.id) }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-ghost btn-xs">
+                      {{ 'Nonaktifkan' if link.is_active else 'Aktifkan' }}
+                    </button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.delete_link', link_id=link.id) }}"
+                        class="inline-form" data-confirm="Hapus link /{{ link.alias }} beserta seluruh riwayat kliknya?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">Hapus</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.pages > 1 %}
+      <nav class="pagination" aria-label="Navigasi halaman">
+        {% if pagination.has_prev %}
+          <a class="btn btn-ghost btn-sm"
+             href="{{ url_for('admin.links', page=pagination.prev_num, q=search, status=status, sort=sort) }}">&larr; Sebelumnya</a>
+        {% else %}
+          <span class="btn btn-ghost btn-sm is-disabled">&larr; Sebelumnya</span>
+        {% endif %}
+
+        <span class="pagination-info">Halaman {{ pagination.page }} dari {{ pagination.pages }}</span>
+
+        {% if pagination.has_next %}
+          <a class="btn btn-ghost btn-sm"
+             href="{{ url_for('admin.links', page=pagination.next_num, q=search, status=status, sort=sort) }}">Selanjutnya &rarr;</a>
+        {% else %}
+          <span class="btn btn-ghost btn-sm is-disabled">Selanjutnya &rarr;</span>
+        {% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <div class="card empty-state-block">
+      <h2>Tidak ada link ditemukan</h2>
+      <p class="muted">
+        {% if search or status != 'all' %}
+          Coba ubah kata kunci pencarian atau filter status.
+        {% else %}
+          Mulai dengan membuat short link pertama kamu.
+        {% endif %}
+      </p>
+      <a class="btn btn-primary" href="{{ url_for('admin.create_link') }}">+ Link Baru</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

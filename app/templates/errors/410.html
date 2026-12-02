@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ title or '410' }} &middot; {{ app_name() }}{% endblock %}
+{% block body_class %}error-page{% endblock %}
+
+{% block content %}
+<section class="container error-wrapper">
+  <div class="error-card card">
+    <p class="error-code" aria-hidden="true">410</p>
+    <h1>{{ heading or 'Link tidak lagi tersedia' }}</h1>
+    <p class="muted">
+      {{ message or 'Tautan ini sudah kedaluwarsa atau dinonaktifkan oleh administrator.' }}
+    </p>
+    <div class="error-actions">
+      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Kembali ke Beranda</a>
+      <a class="btn btn-ghost" href="{{ url_for('public.about') }}">Pelajari Linkora</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

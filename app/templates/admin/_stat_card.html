@@ -1,0 +1,6 @@
+{# Stat card partial. Expects: label, value, hint (optional), tone (optional). #}
+<div class="card stat-card stat-{{ tone|default('neutral') }}">
+  <span class="stat-card-label">{{ label }}</span>
+  <span class="stat-card-value">{{ value }}</span>
+  {% if hint %}<span class="stat-card-hint">{{ hint }}</span>{% endif %}
+</div>

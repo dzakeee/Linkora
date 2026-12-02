@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Dashboard &middot; {{ app_name() }}{% endblock %}
+{% block description %}Dashboard administrator Linkora.{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container section">
+  <header class="page-head">
+    <div>
+      <h1>Dashboard</h1>
+      <p class="muted">Ringkasan performa seluruh short link kamu.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('admin.create_link') }}">+ Link Baru</a>
+  </header>
+
+  <section class="stat-grid" aria-label="Statistik utama">
+    {% with label='Total Link', value=stats.total_links, tone='neutral' %}
+      {% include "admin/_stat_card.html" %}
+    {% endwith %}
+    {% with label='Link Aktif', value=stats.active_links, tone='success' %}
+      {% include "admin/_stat_card.html" %}
+    {% endwith %}
+    {% with label='Kedaluwarsa', value=stats.expired_links, tone='danger' %}
+      {% include "admin/_stat_card.html" %}
+    {% endwith %}
+    {% with label='Total Klik', value=stats.total_clicks, tone='accent' %}
+      {% include "admin/_stat_card.html" %}
+    {% endwith %}
+    {% with label='Klik 30 Hari', value=stats.clicks_30d, tone='neutral' %}
+      {% include "admin/_stat_card.html" %}
+    {% endwith %}
+    {% with label='Rata-rata Klik/Link', value=stats.avg_clicks, tone='neutral' %}
+      {% include "admin/_stat_card.html" %}
+    {% endwith %}
+  </section>
+
+  <section class="card chart-card">
+    <header class="card-head">
+      <h2>Klik 30 Hari Terakhir</h2>
+      <span class="muted small">Zona waktu: {{ timezone_name }}</span>
+    </header>
+    <div class="chart-wrap">
+      <canvas id="clicksChart" height="120" aria-label="Grafik klik 30 hari terakhir" role="img"></canvas>
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="card">
+      <header class="card-head">
+        <h2>Link Terbaru</h2>
+        <a class="link-more" href="{{ url_for('admin.links') }}">Lihat semua</a>
+      </header>
+      {% if recent_links %}
+        <ul class="link-list">
+          {% for link in recent_links %}
+            <li class="link-item">
+              <div class="link-item-main">
+                <a class="link-alias" href="{{ url_for('admin.link_detail', link_id=link.id) }}">
+                  /{{ link.alias }}
+                </a>
+                <span class="link-dest muted small" title="{{ link.original_url }}">{{ link.original_url }}</span>
+              </div>
+              <div class="link-item-meta">
+                {% include "admin/_status_badge.html" %}
+                <span class="click-pill">{{ link.click_count }} klik</span>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty-state">Belum ada link. <a href="{{ url_for('admin.create_link') }}">Buat link pertama</a>.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <h2>Paling Banyak Diklik</h2>
+      </header>
+      {% if top_links %}
+        <ol class="rank-list">
+          {% for link in top_links %}
+            <li>
+              <a href="{{ url_for('admin.link_detail', link_id=link.id) }}">/{{ link.alias }}</a>
+              <span class="rank-value">{{ link.click_count }}</span>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="empty-state">Belum ada klik yang tercatat.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="chart-data" type="application/json">{{ chart | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Pengaturan &middot; {{ app_name() }}{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+
+{% block content %}
+<div class="container section narrow">
+  <header class="page-head">
+    <div>
+      <h1>Pengaturan</h1>
+      <p class="muted">Preferensi yang dapat diubah tanpa redeploy.</p>
+    </div>
+  </header>
+
+  <form class="card form form-lg" method="post" action="{{ url_for('admin.settings') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="field">
+      <label for="site_title">Nama Situs</label>
+      <input id="site_title" name="site_title" type="text" maxlength="120"
+             value="{{ values.site_title }}">
+    </div>
+
+    <div class="field">
+      <label for="site_tagline">Tagline</label>
+      <input id="site_tagline" name="site_tagline" type="text" maxlength="200"
+             value="{{ values.site_tagline }}">
+    </div>
+
+    <div class="field">
+      <label for="default_expiry_days">Masa Berlaku Default</label>
+      <input id="default_expiry_days" name="default_expiry_days" type="number"
+             min="0" max="{{ max_expiry_days }}" value="{{ values.default_expiry_days }}">
+      <p class="field-help">Dalam hari. Isi 0 agar link baru tidak pernah kedaluwarsa.</p>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
+    </div>
+  </form>
+
+  <section class="card">
+    <h2>Informasi Deployment</h2>
+    <dl class="meta-list">
+      <dt>BASE_URL</dt>
+      <dd class="break-all"><code>{{ base_url_value }}</code></dd>
+
+      <dt>Zona Waktu</dt>
+      <dd><code>{{ config.TZ }}</code></dd>
+
+      <dt>Environment</dt>
+      <dd><code>{{ config.FLASK_ENV or config.ENV or 'production' }}</code></dd>
+
+      <dt>Database</dt>
+      <dd>
+        {% if config.RAW_DATABASE_URL %}
+          <code>PostgreSQL (terraform-managed secrets)</code>
+        {% else %}
+          <code>SQLite lokal</code>
+        {% endif %}
+      </dd>
+
+      <dt>Administrator</dt>
+      <dd><code>{{ config.ADMIN_USERNAME }}</code></dd>
+    </dl>
+    <p class="muted small">
+      Nilai rahasia seperti <code>SECRET_KEY</code>, <code>DATABASE_URL</code>, dan
+      <code>ADMIN_PASSWORD_HASH</code> tidak pernah ditampilkan di sini.
+    </p>
+  </section>
+</div>
+{% endblock %}

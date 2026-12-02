@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Kesalahan Server &middot; {{ app_name() }}{% endblock %}
+
+{% block content %}
+<section class="container error-wrapper">
+  <div class="error-card card">
+    <p class="error-code" aria-hidden="true">500</p>
+    <h1>Terjadi kesalahan pada server</h1>
+    <p class="muted">
+      Kami tidak dapat menyelesaikan permintaan ini. Kesalahan sudah tercatat
+      untuk ditindaklanjuti. Silakan coba lagi beberapa saat.
+    </p>
+    <div class="error-actions">
+      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Kembali ke Beranda</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

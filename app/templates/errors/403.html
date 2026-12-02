@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Akses Ditolak &middot; {{ app_name() }}{% endblock %}
+
+{% block content %}
+<section class="container error-wrapper">
+  <div class="error-card card">
+    <p class="error-code" aria-hidden="true">403</p>
+    <h1>Akses ditolak</h1>
+    <p class="muted">
+      Permintaan ini ditolak. Token keamanan mungkin kedaluwarsa - silakan muat
+      ulang halaman dan coba lagi.
+    </p>
+    <div class="error-actions">
+      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Kembali ke Beranda</a>
+      <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Login Ulang</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

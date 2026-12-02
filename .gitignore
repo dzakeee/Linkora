@@ -1,0 +1,64 @@
+# =====================================================================
+# Linkora - secrets and build artifacts. NEVER commit these.
+# =====================================================================
+
+# --- Environment / secrets -------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secret*.txt
+
+# --- Local databases -------------------------------------------------
+instance/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# --- Python ----------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# --- Virtual environments --------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# --- Testing / tooling caches ----------------------------------------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+
+# --- Editors / OS ----------------------------------------------------
+.vscode/*
+!.vscode/settings.json.example
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Render / deployment scratch -------------------------------------
+render-build.log
+*.log

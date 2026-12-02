@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Ketentuan &middot; {{ app_name() }}{% endblock %}
+{% block description %}Ketentuan penggunaan layanan Linkora.{% endblock %}
+
+{% block content %}
+<section class="container section prose">
+  <h1>Ketentuan Penggunaan</h1>
+  <p class="muted">Terakhir diperbarui: {{ current_year() }}</p>
+
+  <h2>1. Layanan</h2>
+  <p>
+    Linkora menyediakan layanan pemendek URL berbasis custom alias. Layanan
+    disediakan apa adanya tanpa jaminan ketersediaan, dan dapat berubah atau
+    dihentikan sewaktu-waktu.
+  </p>
+
+  <h2>2. Penggunaan yang dilarang</h2>
+  <ul>
+    <li>Mengarahkan ke konten ilegal, menyesatkan, atau berbahaya.</li>
+    <li>Phishing, penipuan, dan penyebaran malware.</li>
+    <li>Spam massal atau upaya menghindari filter keamanan.</li>
+    <li>Pelanggaran hak kekayaan intelektual pihak lain.</li>
+  </ul>
+
+  <h2>3. Privasi</h2>
+  <p>
+    Linkora tidak menyimpan alamat IP pengunjung. Analitik hanya mencatat
+    atribut agregat seperti perangkat, browser, sistem operasi, dan hostname
+    referrer.
+  </p>
+
+  <h2>4. Tanggung jawab</h2>
+  <p>
+    Administrator yang membuat link bertanggung jawab penuh atas URL tujuan
+    yang didaftarkan.
+  </p>
+</section>
+{% endblock %}

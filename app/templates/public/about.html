@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Tentang &middot; {{ app_name() }}{% endblock %}
+{% block description %}Tentang Linkora, aturan alias, dan batasan layanan gratis.{% endblock %}
+
+{% block content %}
+<section class="container section prose">
+  <h1>Tentang Linkora</h1>
+  <p>
+    Linkora adalah platform URL shortener ringan yang berjalan sepenuhnya di
+    layanan gratis: Render (hosting), Neon (PostgreSQL), dan GitHub (source
+    control). Aplikasi dibangun dengan Flask, SQLAlchemy, dan Gunicorn.
+  </p>
+
+  <h2>Cara membuat short link</h2>
+  <ol>
+    <li>Login sebagai administrator.</li>
+    <li>Buka menu <strong>Kelola Link</strong> lalu klik <strong>+ Link Baru</strong>.</li>
+    <li>Tentukan <strong>custom alias</strong> (wajib, tidak ada auto-generate).</li>
+    <li>Masukkan URL tujuan dan opsional tanggal kedaluwarsa.</li>
+    <li>Simpan, lalu salin short URL atau unduh QR code-nya.</li>
+  </ol>
+
+  <h2>Aturan alias</h2>
+  <ul>
+    <li>Panjang 3&ndash;32 karakter.</li>
+    <li>Hanya huruf, angka, tanda hubung (<code>-</code>), dan garis bawah (<code>_</code>).</li>
+    <li>Harus diawali dan diakhiri huruf atau angka.</li>
+    <li>Unik (pemeriksaan tidak membedakan huruf besar/kecil).</li>
+    <li>Tidak boleh sama dengan nama route sistem seperti <code>admin</code> atau <code>static</code>.</li>
+  </ul>
+
+  <h2>Keamanan</h2>
+  <ul>
+    <li>Dashboard hanya dapat diakses administrator yang terautentikasi.</li>
+    <li>Hanya skema <code>http</code> dan <code>https</code> yang diizinkan sebagai tujuan.</li>
+    <li>URL dengan kredensial tersemat dan host privat/loopback ditolak.</li>
+    <li>Proteksi CSRF pada setiap form, rate limiting pada endpoint sensitif.</li>
+    <li>Tidak ada alamat IP pengunjung yang disimpan - hanya atribut turunan.</li>
+  </ul>
+
+  <h2>Batasan free tier</h2>
+  <p>
+    Aplikasi dapat "tidur" setelah periode tanpa trafik pada layanan gratis
+    tertentu sehingga permintaan pertama bisa terasa lambat. Kuota storage
+    database dan jam komputasi bulanan juga terbatas. Detail terkini selalu
+    tersedia di halaman resmi masing-masing penyedia.
+  </p>
+</section>
+{% endblock %}

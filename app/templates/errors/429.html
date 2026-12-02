@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Terlalu Banyak Permintaan &middot; {{ app_name() }}{% endblock %}
+
+{% block content %}
+<section class="container error-wrapper">
+  <div class="error-card card">
+    <p class="error-code" aria-hidden="true">429</p>
+    <h1>Terlalu banyak permintaan</h1>
+    <p class="muted">
+      {{ message or 'Kamu mengirim terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar.' }}
+    </p>
+    <div class="error-actions">
+      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Kembali ke Beranda</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

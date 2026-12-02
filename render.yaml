@@ -1,0 +1,51 @@
+# =====================================================================
+# Render Blueprint for Linkora
+#
+# Deploy with: Render Dashboard -> New -> Blueprint -> pick this repo.
+# Everything below runs on Render's FREE plan. No paid features, no
+# payment method required.
+#
+# Secrets (SECRET_KEY, ADMIN_PASSWORD_HASH, DATABASE_URL) are marked
+# `sync: false` so Render prompts for them and never reads them from Git.
+# =====================================================================
+
+services:
+  - type: web
+    name: linkora
+    runtime: python
+    plan: free
+    region: singapore          # closest free region to Indonesia
+    branch: main
+    autoDeployTrigger: commit
+    healthCheckPath: /healthz
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: gunicorn run:app --workers 1 --threads 4 --timeout 60 --access-logfile - --error-logfile - --log-level info
+    envVars:
+      # --- Runtime ---
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: APP_ENV
+        value: production
+      - key: FLASK_ENV
+        value: production
+      - key: TZ
+        value: Asia/Jakarta
+      # Free tier has a single worker; the bootstrap guard prevents any race.
+      - key: SKIP_DB_BOOTSTRAP
+        value: "0"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+
+      # --- Secrets: set these in the Render dashboard ---
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      # Optional: set to the public https://<service>.onrender.com URL.
+      # If left empty Linkora derives it from the incoming request.
+      - key: BASE_URL
+        sync: false

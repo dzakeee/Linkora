@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name() }} &middot; URL Shortener Gratis dengan Custom Alias{% endblock %}
+{% block body_class %}landing-page{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="container hero-inner">
+    <p class="eyebrow">URL Shortener &middot; Gratis &middot; Cloud</p>
+    <h1 class="hero-title">
+      Perpendek URL dengan <span class="accent">alias pilihanmu sendiri</span>
+    </h1>
+    <p class="hero-lead">
+      Linkora mengubah tautan panjang menjadi tautan pendek yang rapi, dapat
+      dipantau, dan dilengkapi QR code. Alias ditentukan sepenuhnya oleh kamu -
+      tidak ada alias acak otomatis.
+    </p>
+
+    <div class="hero-cta">
+      <a class="btn btn-primary btn-lg" href="{{ url_for('auth.login') }}">Buka Dashboard</a>
+      <a class="btn btn-ghost btn-lg" href="{{ url_for('public.about') }}">Pelajari Lebih Lanjut</a>
+    </div>
+
+    <div class="stat-row" role="list">
+      <div class="stat" role="listitem">
+        <span class="stat-value" data-countup="{{ stats.links }}">{{ stats.links }}</span>
+        <span class="stat-label">Short link aktif</span>
+      </div>
+      <div class="stat" role="listitem">
+        <span class="stat-value" data-countup="{{ stats.clicks }}">{{ stats.clicks }}</span>
+        <span class="stat-label">Total klik tercatat</span>
+      </div>
+      <div class="stat" role="listitem">
+        <span class="stat-value">100%</span>
+        <span class="stat-label">Free tier</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container section">
+  <h2 class="section-title">Contoh cara kerjanya</h2>
+  <div class="example-card card">
+    <div class="example-row">
+      <span class="example-label">Original</span>
+      <code class="example-url">https://example.com/products/electronics/very-long-url</code>
+    </div>
+    <div class="example-arrow" aria-hidden="true">&darr;</div>
+    <div class="example-row">
+      <span class="example-label">Short</span>
+      <code class="example-url accent">{{ base_url() }}/dzaky</code>
+      <button type="button" class="btn btn-ghost btn-xs" data-copy="{{ base_url() }}/dzaky">Copy</button>
+    </div>
+  </div>
+  <p class="muted small">
+    Bagian <code>/dzaky</code> adalah custom alias yang kamu tentukan sendiri saat
+    membuat link. Alias harus unik dan hanya boleh berisi huruf, angka, <code>-</code>
+    dan <code>_</code>.
+  </p>
+</section>
+
+<section class="container section">
+  <h2 class="section-title">Fitur</h2>
+  <div class="feature-grid">
+    <article class="card feature-card">
+      <span class="feature-icon" aria-hidden="true">&#9998;</span>
+      <h3>Custom Alias</h3>
+      <p>Pilih sendiri alias yang mudah diingat. Tidak ada alias acak otomatis.</p>
+    </article>
+    <article class="card feature-card">
+      <span class="feature-icon" aria-hidden="true">&#128200;</span>
+      <h3>Click Analytics</h3>
+      <p>Pantau jumlah klik, perangkat, browser, dan referrer dari setiap link.</p>
+    </article>
+    <article class="card feature-card">
+      <span class="feature-icon" aria-hidden="true">&#9635;</span>
+      <h3>QR Code</h3>
+      <p>Setiap link otomatis punya QR code PNG/SVG siap unduh dan cetak.</p>
+    </article>
+    <article class="card feature-card">
+      <span class="feature-icon" aria-hidden="true">&#8987;</span>
+      <h3>Masa Berlaku</h3>
+      <p>Tetapkan tanggal kedaluwarsa; link otomatis berhenti bekerja setelahnya.</p>
+    </article>
+    <article class="card feature-card">
+      <span class="feature-icon" aria-hidden="true">&#9906;</span>
+      <h3>Pencarian &amp; Filter</h3>
+      <p>Temukan link dengan pencarian, filter status, dan pengurutan.</p>
+    </article>
+    <article class="card feature-card">
+      <span class="feature-icon" aria-hidden="true">&#128274;</span>
+      <h3>Aman</h3>
+      <p>Login admin, proteksi CSRF, rate limiting, dan validasi URL berlapis.</p>
+    </article>
+  </div>
+</section>
+{% endblock %}

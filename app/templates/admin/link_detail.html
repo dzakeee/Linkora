@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}/{{ link.alias }} &middot; {{ app_name() }}{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container section">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
+    <span aria-hidden="true">/</span>
+    <a href="{{ url_for('admin.links') }}">Kelola Link</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">/{{ link.alias }}</span>
+  </nav>
+
+  <header class="page-head">
+    <div>
+      <h1>/{{ link.alias }} {% include "admin/_status_badge.html" %}</h1>
+      <p class="muted">{{ link.title or 'Tanpa judul' }}</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn btn-ghost" href="{{ url_for('admin.edit_link', link_id=link.id) }}">Edit</a>
+      <form method="post" action="{{ url_for('admin.toggle_link', link_id=link.id) }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-ghost">{{ 'Nonaktifkan' if link.is_active else 'Aktifkan' }}</button>
+      </form>
+    </div>
+  </header>
+
+  <section class="detail-grid">
+    <div class="card detail-share">
+      <h2>Short URL</h2>
+      <div class="copy-row">
+        <input class="copy-input" type="text" readonly value="{{ link.short_url(base_url()) }}"
+               id="short-url" aria-label="Short URL">
+        <button type="button" class="btn btn-primary btn-sm" data-copy="{{ link.short_url(base_url()) }}">Copy</button>
+      </div>
+      <a class="short-link-preview" href="{{ link.short_url(base_url()) }}" target="_blank" rel="noopener noreferrer">
+        Buka short link &rarr;
+      </a>
+
+      <h2 class="mt-lg">QR Code</h2>
+      <div class="qr-block">
+        <img class="qr-image"
+             src="{{ url_for('public.qr_code', alias=link.alias, fmt='png') }}?size=8"
+             alt="QR code untuk {{ link.short_url(base_url()) }}" width="200" height="200" loading="lazy">
+        <div class="qr-actions">
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('public.qr_code', alias=link.alias, fmt='png') }}?download=1&size=12">Unduh PNG</a>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('public.qr_code', alias=link.alias, fmt='svg') }}?download=1">Unduh SVG</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card detail-meta">
+      <h2>Detail</h2>
+      <dl class="meta-list">
+        <dt>URL Tujuan</dt>
+        <dd class="break-all">
+          <a href="{{ link.original_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.original_url }}</a>
+        </dd>
+
+        <dt>Total Klik</dt>
+        <dd><strong>{{ link.click_count }}</strong></dd>
+
+        <dt>Dibuat</dt>
+        <dd>{{ link.created_at | localtime }}</dd>
+
+        <dt>Diperbarui</dt>
+        <dd>{{ link.updated_at | localtime }}</dd>
+
+        <dt>Kedaluwarsa</dt>
+        <dd>
+          {% if link.expires_at %}
+            {{ link.expires_at | localtime }}
+            {% if link.is_expired %}
+              <span class="muted small">(sudah lewat)</span>
+            {% else %}
+              <span class="muted small">({{ link.days_remaining }} hari lagi)</span>
+            {% endif %}
+          {% else %}
+            <span class="muted">Tidak pernah</span>
+          {% endif %}
+        </dd>
+
+        <dt>Status</dt>
+        <dd>{{ link.status|capitalize }}</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card chart-card">
+    <header class="card-head">
+      <h2>Klik 30 Hari Terakhir</h2>
+      <span class="muted small">Zona waktu: {{ timezone_name }}</span>
+    </header>
+    <div class="chart-wrap">
+      <canvas id="clicksChart" height="120" aria-label="Grafik klik 30 hari terakhir" role="img"></canvas>
+    </div>
+  </section>
+
+  {% if total_recent %}
+    <section class="card">
+      <header class="card-head">
+        <h2>Rincian Analitik</h2>
+        <span class="muted small">Berdasarkan {{ total_recent }} klik terakhir</span>
+      </header>
+      <div class="breakdown-grid">
+        {% for title, data in [
+          ('Perangkat', breakdown.device),
+          ('Browser', breakdown.browser),
+          ('Sistem Operasi', breakdown.os),
+          ('Referrer', breakdown.referrer)
+        ] %}
+          <div class="breakdown">
+            <h3>{{ title }}</h3>
+            {% if data %}
+              <ul class="bar-list">
+                {% set maxval = data.values() | max %}
+                {% for name, count in data.items() %}
+                  <li>
+                    <span class="bar-label" title="{{ name }}">{{ name }}</span>
+                    <span class="bar-track" aria-hidden="true">
+                      <span class="bar-fill" style="width: {{ (count / maxval * 100) | round(1) }}%"></span>
+                    </span>
+                    <span class="bar-value">{{ count }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="muted small">Belum ada data.</p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <h2>Riwayat Klik Terakhir</h2>
+      </header>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Waktu</th>
+              <th scope="col">Perangkat</th>
+              <th scope="col">Browser</th>
+              <th scope="col">OS</th>
+              <th scope="col">Referrer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for click in clicks %}
+              <tr>
+                <td data-label="Waktu" class="nowrap">{{ click.clicked_at | localtime }}</td>
+                <td data-label="Perangkat">{{ click.device_type or '-' }}</td>
+                <td data-label="Browser">{{ click.browser or '-' }}</td>
+                <td data-label="OS">{{ click.os_name or '-' }}</td>
+                <td data-label="Referrer" class="truncate">{{ click.referrer or 'Langsung' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% else %}
+    <section class="card empty-state-block">
+      <h2>Belum ada klik</h2>
+      <p class="muted">Bagikan short URL ini untuk mulai mengumpulkan analitik.</p>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="chart-data" type="application/json">{{ chart | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endblock %}
