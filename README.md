@@ -399,6 +399,11 @@ python -m pytest archive/render/tests -q
 | `tests/test_bootstrap.py` | Idempotensi migrasi, stamping Alembic |
 | `tests/test_deployment.py` | Secrets loader, redaksi, payload env Vercel/Neon |
 
+Lint dikonfigurasi di `ruff.toml`, bukan `pyproject.toml`: Vercel memperlakukan
+`pyproject.toml` berisi tabel `[project]` sebagai manifes dependensi dan
+melewati `requirements.txt` (gejalanya `ModuleNotFoundError: No module named
+'flask'` di produksi). `requirements.txt` tetap satu-satunya sumber instalasi.
+
 CI: `.github/workflows/ci.yml` menjalankan Ruff, pytest, cek konfigurasi
 serverless, dan penjaga agar tidak ada file rahasia yang ter-track — pada setiap
 push/PR ke `main`.
@@ -439,7 +444,7 @@ Linkora/
 ├── run.py                   # gunicorn / self-hosted
 ├── wsgi.py                  # Vercel serverless
 ├── vercel.json              # services + rewrite ke sin1
-├── pyproject.toml           # konfigurasi Ruff + pytest
+├── ruff.toml                # konfigurasi Ruff (bukan pyproject: lihat catatan deploy)
 ├── requirements.txt / requirements-dev.txt
 ├── .github/workflows/ci.yml
 └── DEPLOYMENT.md            # panduan operasional langkah demi langkah
