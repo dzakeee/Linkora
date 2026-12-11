@@ -160,7 +160,7 @@ def _check_expired_remotely(client, alias: str) -> bool:
 
     status, _, body = client.get(f"/{alias}")
     check("expired link -> 410", status == 410, f"got {status}")
-    check("expired page rendered", b"kedaluwarsa" in body.lower())
+    check("expired page rendered", b"expired" in body.lower())
     return True
 
 
@@ -254,7 +254,7 @@ def main() -> int:
         },
     )
     check("duplicate alias -> 400", status == 400, f"got {status}")
-    check("duplicate message shown", "sudah digunakan" in body.decode(errors="ignore"))
+    check("duplicate message shown", "is already in use" in body.decode(errors="ignore").lower())
 
     print("\n[9] Reserved alias is rejected")
     status, _, body = client.get("/admin/links/new")
@@ -283,7 +283,7 @@ def main() -> int:
     check("unknown alias -> 404", status == 404, f"got {status}")
     check(
         "custom 404 page rendered",
-        b"tidak ditemukan" in body.lower() and b"<html" in body.lower(),
+        b"does not exist" in body.lower() and b"<html" in body.lower(),
         f"body starts: {body[:60]!r}",
     )
 
@@ -319,7 +319,7 @@ def main() -> int:
     status, _, body = client.get("/admin/links?q=example.com")
     check("search by URL fragment returns results", status == 200 and b"example.com" in body)
     status, _, body = client.get("/admin/links?q=zzz-no-match-zzz")
-    check("search with no match shows empty state", b"Tidak ada link ditemukan" in body)
+    check("search with no match shows empty state", b"No link matches that filter" in body)
     status, _, body = client.get("/admin/links?status=active&sort=clicks")
     check("status+sort filter works", status == 200)
 
@@ -383,7 +383,7 @@ def main() -> int:
     if link_id:
         status, _, body = client.get(f"/admin/links/{link_id}")
         check("link detail -> 200", status == 200, f"got {status}")
-        check("detail shows breakdown", b"Rincian Analitik" in body)
+        check("detail shows breakdown", b"Breakdown" in body)
 
     print("\n[20] Settings page does not leak secrets")
     status, _, body = client.get("/admin/settings")

@@ -1,7 +1,9 @@
 # LINKORA — HANDOFF
 
-Status per **11 Desember 2026, 22:00 WIB**. Baca ini dulu sebelum menyentuh kode; isinya
-kondisi nyata (bukan rencana) + di mana riwayat kerjanya.
+Status per **12 Desember 2026, 00:30 WIB**. Baca ini dulu sebelum menyentuh kode; isinya
+kondisi nyata (bukan rencana) + di mana riwayat kerjanya. Ringkas: **produksi live** di
+`https://linkora-dzaky12.vercel.app` (DB Neon `up`, 3 tabel), `pytest` 260 lulus,
+`ruff check` bersih, smoke test publik **54/54 lulus**.
 
 ---
 
@@ -38,7 +40,9 @@ jangan tanya ulang ke user.
   click analytics, QR on-demand, masa berlaku link, dashboard admin.
 - Repo: `https://github.com/dzakeee/Linkora` (branch `main`)
 - Lokal: `D:/Apps & Tools/Dev/Linkora`
-- Deploy lama: `https://linkora-ten-theta.vercel.app` — **sudah mati** (lihat §5)
+- **Produksi (live): `https://linkora-dzaky12.vercel.app`** — Vercel project `linkora`,
+  region `sin1`, DB Neon PostgreSQL.
+- Deploy lama: `https://linkora-ten-theta.vercel.app` — **sudah mati** (`DEPLOYMENT_NOT_FOUND`)
 - Stack: Python 3.13, Flask 3 (app factory), SQLAlchemy 2 + Flask-Migrate/Alembic,
   PostgreSQL/Neon (lokal pakai SQLite `instance/linkora-dev.db`), Flask-WTF (CSRF),
   Flask-Limiter, psycopg 3, qrcode + Pillow, Jinja2 + CSS/JS vanilla, Chart.js lokal.
@@ -83,18 +87,46 @@ adalah *verifikasi visual*, bukan perbaikan test.
 
 ---
 
-## 5. Yang belum selesai (urutan yang masuk akal)
+## 5. Produksi: apa yang sudah jalan (verified 12 Des 2026)
 
-1. **Visual QA** — jalankan server lokal, login, cek landing/login/dashboard/links/form/detail/404
-   di desktop + mobile. Ini langkah yang kepotong.
-2. **Commit + push** 45 entri di atas ke `main` (pesan commit: migrasi UI ke English + restrukturisasi layout).
-3. **Deploy ulang** — project Vercel lama sudah hilang. Ikuti `DEPLOYMENT.md`
-   (Vercel Hobby + Neon, gratis tanpa kartu). Alatnya sudah ada: `scripts/deploy/deploy_vercel.py`,
-   `scripts/deploy/verify_vercel_build.py`, kredensial di `.linkora-secrets` (gitignored).
-   **Cek dulu** apakah project Neon masih ada (`scripts/db/check_remote_db.py`) sebelum bikin baru.
-4. **Smoke test publik** — `scripts/dev/smoke_test.py` (54 pemeriksaan end-to-end ke URL publik)
-   + `/healthz` (harus selalu 200, DB `up`) + tes redirect alias & pencatatan klik.
-5. Opsional: domain `linkora.com` (user menyebut ini sebagai domain target, belum pernah dipasang).
+Semua poin di bawah ini sudah dieksekusi dan diverifikasi, bukan rencana:
+
+- **Commit** `4aebdb7` di `main` (parent `5c715f2` redesign UI). Push ke GitHub sukses.
+- **Deploy** `vercel deploy --prod --yes` → `READY`, production URL
+  `https://linkora-dzaky12.vercel.app`.
+- **`/healthz` → 200** dengan `{"database":{"database":"up","tables":["clicks","links","settings"]}}`.
+- **Halaman publik 200**: `/`, `/about`, `/terms`, `/auth/login`, `/robots.txt`, CSS, font.
+  Alias tak dikenal → **404** halaman custom (bukan 500).
+- **Smoke test publik 54/54 lulus** (`scripts/dev/smoke_test.py <url>`): login, create/edit,
+  redirect, alias duplikat ditolak, alias reserved ditolak, expiry → 410, QR SVG, search/filter,
+  CSRF aktif, halaman analytics, settings tidak membocorkan secret, logout mengunci dashboard.
+- **DB Neon ter-migrasi**: alembic `c4fb82360606`, 1 link + 1 click (data dari smoke test).
+- **Env produksi**: `BASE_URL` sudah diarahkan ke URL produksi yang baru (sebelumnya masih
+  menunjuk domain lama yang mati → short link & QR akan salah domain).
+
+### Tiga jebakan yang sudah kena dan cara menghindarinya
+
+1. **Jangan taruh `[project]` di `pyproject.toml`.** Vercel memperlakukan file itu sebagai
+   manifes dependensi lalu **melewati `requirements.txt`** → build "sukses" tapi runtime
+   `ModuleNotFoundError: No module named 'flask'` (500 `FUNCTION_INVOCATION_FAILED`).
+   Konfigurasi Ruff sekarang di `ruff.toml`; `requirements.txt` satu-satunya sumber instalasi.
+2. **Deployment Protection level project.** Default `ssoProtection` =
+   `all_except_custom_domains`; karena project ini belum punya custom domain, **semua** URL
+   (termasuk production) membalas `302 Protected by Vercel Authentication`. Sudah diubah ke
+   `deploymentType: "preview"` (production publik, preview tetap terkunci). Ubah lewat
+   `PATCH /v9/projects/{id}` (`ssoProtection`) — CLI tidak punya flag-nya.
+3. **`BASE_URL` ikut URL lama.** Ganti env setiap kali domain produksi berubah, kalau tidak
+   short link, QR, dan OG metadata menunjuk host yang sudah mati.
+
+### Sisa pekerjaan (opsional, tidak memblokir)
+
+1. **Domain `linkora.com`** — belum pernah dipasang. Setelah dipasang: update `BASE_URL`,
+   biarkan `ssoProtection` di `preview`, lalu jalankan smoke test ke domain final.
+2. **Rate limit di serverless** masih `memory://` (counter per-instance, hanya deterrent).
+   Set `RATELIMIT_STORAGE_URI=rediss://...` (Upstash) di env produksi kalau butuh proteksi
+   brute-force yang sebenarnya.
+3. **Visual QA ulang di HP asli** sudah dilakukan via screenshot 390×844 (overflow 0), tapi
+   belum dicoba di perangkat fisik.
 
 ---
 
