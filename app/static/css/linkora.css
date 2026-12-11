@@ -1672,7 +1672,9 @@ dialog.modal[open] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--sp-3);
-  align-items: center;
+  /* Baseline, not centre: the click count must sit on the short-link line, not
+     drift halfway down the two-line row. */
+  align-items: baseline;
   padding: 10px var(--sp-4);
   border-bottom: 1px solid var(--rule);
   opacity: 0;
@@ -1713,7 +1715,7 @@ dialog.modal[open] {
   display: block;
   margin-top: 3px;
   font-size: var(--text-xs);
-  color: var(--ink-3);
+  color: var(--ink-2); /* ink-3 at this size was borderline for contrast */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
