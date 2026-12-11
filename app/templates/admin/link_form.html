@@ -1,115 +1,155 @@
-{% extends "base.html" %}
+{% extends "layouts/console.html" %}
+{% from "_icons.html" import icon %}
 {% set is_edit = mode == 'edit' %}
-{% block title %}{{ 'Edit Link' if is_edit else 'Link Baru' }} &middot; {{ app_name() }}{% endblock %}
-{% block body_class %}admin-page{% endblock %}
+
+{% block title %}{{ 'Edit link' if is_edit else 'New link' }} &middot; {{ app_name() }}{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
 
 {% block content %}
-<div class="container section narrow">
-  <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
-    <span aria-hidden="true">/</span>
-    <a href="{{ url_for('admin.links') }}">Kelola Link</a>
-    <span aria-hidden="true">/</span>
-    <span aria-current="page">{{ 'Edit' if is_edit else 'Baru' }}</span>
-  </nav>
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
+  <span aria-hidden="true">/</span>
+  <a href="{{ url_for('admin.links') }}">Links</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">{{ 'edit' if is_edit else 'new' }}</span>
+</nav>
 
-  <header class="page-head">
-    <div>
-      <h1>{{ 'Edit Link' if is_edit else 'Buat Link Baru' }}</h1>
-      <p class="muted">
-        {% if is_edit %}
-          Perbarui alias, URL tujuan, atau masa berlaku link.
-        {% else %}
-          Tentukan custom alias sendiri - Linkora tidak membuat alias otomatis.
-        {% endif %}
-      </p>
+<header class="console-head">
+  <div>
+    <h1>{{ 'Edit link' if is_edit else 'New link' }}</h1>
+    <p>
+      {% if is_edit %}
+        Change the alias, destination, title, notes, or expiry. Existing clicks stay attached.
+      {% else %}
+        Pick the destination first, then claim the alias you want to say out loud.
+      {% endif %}
+    </p>
+  </div>
+</header>
+
+<form method="post" class="form" novalidate
+      action="{{ url_for('admin.edit_link', link_id=link.id) if is_edit else url_for('admin.create_link') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Destination</h2>
+      <span class="meta">Only http and https</span>
     </div>
-  </header>
-
-  <form class="card form form-lg" method="post" novalidate
-        action="{{ url_for('admin.edit_link', link_id=link.id) if is_edit else url_for('admin.create_link') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-    <div class="field" data-alias-field
-         data-check-url="{{ url_for('admin.api_check_alias') }}"
-         {% if is_edit %}data-exclude-id="{{ link.id }}"{% endif %}>
-      <label for="alias">Custom Alias <span class="req" aria-hidden="true">*</span></label>
-      <div class="input-group">
-        <span class="input-prefix">{{ base_url() }}/</span>
-        <input id="alias" name="alias" type="text" required
-               value="{{ form.alias }}"
-               minlength="{{ config.ALIAS_MIN_LENGTH }}"
-               maxlength="{{ config.ALIAS_MAX_LENGTH }}"
-               pattern="[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?"
-               autocomplete="off" spellcheck="false" autocapitalize="off"
-               aria-describedby="alias-help alias-status">
+    <div class="panel-body">
+      <div class="field">
+        <label for="original_url">Destination URL <span class="req" aria-hidden="true">*</span></label>
+        <input id="original_url" name="original_url" type="url" required
+               value="{{ form.original_url }}" maxlength="{{ config.MAX_URL_LENGTH }}"
+               placeholder="https://example.com/a-very-long-page"
+               autocomplete="off" spellcheck="false">
+        <p class="field-help">
+          Private, loopback, and link-local hosts are rejected, as are URLs with
+          embedded credentials.
+        </p>
       </div>
-      <p class="field-help" id="alias-help">
-        3&ndash;32 karakter, huruf/angka/<code>-</code>/<code>_</code>, harus diawali
-        dan diakhiri huruf atau angka. Unik dan tidak boleh menyamai route sistem.
-      </p>
-      <p class="field-status" id="alias-status" role="status" aria-live="polite"></p>
     </div>
+  </div>
 
-    <div class="field">
-      <label for="original_url">URL Tujuan <span class="req" aria-hidden="true">*</span></label>
-      <input id="original_url" name="original_url" type="url" required
-             value="{{ form.original_url }}"
-             maxlength="{{ config.MAX_URL_LENGTH }}"
-             placeholder="https://example.com/halaman-yang-panjang"
-             autocomplete="off" spellcheck="false">
-      <p class="field-help">
-        Harus <code>http</code> atau <code>https</code>. Host privat, loopback, dan
-        URL dengan kredensial tersemat akan ditolak.
-      </p>
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Short link</h2>
+      <span class="meta">3–32 characters</span>
     </div>
-
-    <div class="field">
-      <label for="title">Judul <span class="muted small">(opsional)</span></label>
-      <input id="title" name="title" type="text" value="{{ form.title }}" maxlength="200"
-             placeholder="Misal: Kampanye Promo Desember">
-      <p class="field-help">Hanya untuk memudahkan pencarian di dashboard.</p>
-    </div>
-
-    <div class="field">
-      <label for="expires_at">Kedaluwarsa <span class="muted small">(opsional)</span></label>
-      <div class="input-group">
-        <input id="expires_at" name="expires_at" type="datetime-local"
-               value="{{ form.expires_at }}">
-        <button type="button" class="input-affix" data-clear-target="expires_at">Kosongkan</button>
+    <div class="panel-body">
+      <div class="field" data-alias-field
+           data-check-url="{{ url_for('admin.api_check_alias') }}"
+           data-base-url="{{ base_url() }}"
+           {% if is_edit %}data-exclude-id="{{ link.id }}"{% endif %}>
+        <label for="alias">Custom alias <span class="req" aria-hidden="true">*</span></label>
+        <div class="input-group">
+          <span class="input-prefix">{{ base_url() }}/</span>
+          <input id="alias" name="alias" type="text" required
+                 value="{{ form.alias }}"
+                 minlength="{{ config.ALIAS_MIN_LENGTH }}"
+                 maxlength="{{ config.ALIAS_MAX_LENGTH }}"
+                 pattern="[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?"
+                 autocomplete="off" spellcheck="false" autocapitalize="off"
+                 aria-describedby="alias-help alias-status">
+        </div>
+        <p class="field-help" id="alias-help">
+          Letters, digits, <code>-</code> and <code>_</code>; must start and end with a
+          letter or digit. Uniqueness is case-insensitive, and system routes are reserved.
+        </p>
+        <p class="field-status" id="alias-status" role="status" aria-live="polite"></p>
       </div>
-      <div class="preset-row" role="group" aria-label="Preset masa berlaku">
-        <button type="button" class="btn btn-ghost btn-xs" data-expiry-preset="1">1 hari</button>
-        <button type="button" class="btn btn-ghost btn-xs" data-expiry-preset="7">7 hari</button>
-        <button type="button" class="btn btn-ghost btn-xs" data-expiry-preset="30">30 hari</button>
-        <button type="button" class="btn btn-ghost btn-xs" data-expiry-preset="365">1 tahun</button>
-        <button type="button" class="btn btn-ghost btn-xs" data-expiry-preset="never">Tidak pernah</button>
+
+      <div class="preview" data-alias-preview>
+        <span class="preview-label">This link will be</span>
+        <span class="preview-url">
+          <span class="host">{{ base_url() }}/</span><span class="alias" data-alias-out>{{ form.alias }}</span>
+        </span>
       </div>
-      <p class="field-help">Kosongkan agar link tidak pernah kedaluwarsa. Waktu mengikuti zona {{ config.TZ }}.</p>
     </div>
+  </div>
 
-    <div class="form-actions">
-      <button type="submit" class="btn btn-primary">
-        {{ 'Simpan Perubahan' if is_edit else 'Buat Short Link' }}
-      </button>
-      <a class="btn btn-ghost"
-         href="{{ url_for('admin.link_detail', link_id=link.id) if is_edit else url_for('admin.links') }}">Batal</a>
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Details</h2>
+      <span class="meta">Optional</span>
     </div>
-  </form>
+    <div class="panel-body">
+      <div class="field">
+        <label for="title">Title <span class="label-note">(for searching in the dashboard)</span></label>
+        <input id="title" name="title" type="text" value="{{ form.title }}" maxlength="200"
+               placeholder="e.g. December campaign">
+      </div>
 
-  {% if is_edit %}
-    <section class="card danger-zone">
-      <h2>Zona Berbahaya</h2>
-      <p class="muted small">
-        Menghapus link akan menghapus seluruh riwayat kliknya secara permanen dan
-        tidak dapat dibatalkan.
+      <div class="field">
+        <label for="notes">Notes <span class="label-note">(private, never shown to visitors)</span></label>
+        <textarea id="notes" name="notes" maxlength="2000"
+                  placeholder="Why this link exists, who asked for it, when to retire it.">{{ form.notes or '' }}</textarea>
+      </div>
+
+      <div class="field">
+        <label for="expires_at">Expiry <span class="label-note">(empty means it never expires)</span></label>
+        <div class="input-group">
+          <input id="expires_at" name="expires_at" type="datetime-local" value="{{ form.expires_at }}">
+          <button type="button" class="input-affix" data-clear-target="expires_at">Clear</button>
+        </div>
+        <div class="chip-row" role="group" aria-label="Expiry presets">
+          <button type="button" class="chip" data-expiry-preset="1">1 day</button>
+          <button type="button" class="chip" data-expiry-preset="7">7 days</button>
+          <button type="button" class="chip" data-expiry-preset="30">30 days</button>
+          <button type="button" class="chip" data-expiry-preset="365">1 year</button>
+          <button type="button" class="chip" data-expiry-preset="never">Never</button>
+        </div>
+        <p class="field-help">Interpreted in {{ config.TZ }}. Times are stored in UTC.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">
+      {{ 'Save changes' if is_edit else 'Create short link' }}
+    </button>
+    <a class="btn btn-quiet"
+       href="{{ url_for('admin.link_detail', link_id=link.id) if is_edit else url_for('admin.links') }}">
+      Cancel
+    </a>
+  </div>
+</form>
+
+{% if is_edit %}
+  <section class="panel danger-zone" style="margin-top:32px">
+    <div class="panel-head"><h2>Danger zone</h2></div>
+    <div class="panel-body">
+      <p class="muted small" style="margin-bottom:16px">
+        Deleting removes the link and its entire click history. This cannot be undone.
       </p>
       <form method="post" action="{{ url_for('admin.delete_link', link_id=link.id) }}"
-            data-confirm="Hapus link /{{ link.alias }} beserta seluruh riwayat kliknya?">
+            data-confirm="Delete /{{ link.alias }} and its entire click history? This cannot be undone.">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-danger">Hapus Link Ini</button>
+        <button type="submit" class="btn btn-danger">
+          {{ icon("trash", 14) }} Delete this link
+        </button>
       </form>
-    </section>
-  {% endif %}
-</div>
+    </div>
+  </section>
+{% endif %}
 {% endblock %}

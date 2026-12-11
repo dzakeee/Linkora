@@ -1,19 +1,16 @@
-{% extends "base.html" %}
-{% block title %}Akses Ditolak &middot; {{ app_name() }}{% endblock %}
-
+{% extends "layouts/public.html" %}
+{% block title %}Forbidden &middot; {{ app_name() }}{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
 {% block content %}
-<section class="container error-wrapper">
-  <div class="error-card card">
-    <p class="error-code" aria-hidden="true">403</p>
-    <h1>Akses ditolak</h1>
-    <p class="muted">
-      Permintaan ini ditolak. Token keamanan mungkin kedaluwarsa - silakan muat
-      ulang halaman dan coba lagi.
-    </p>
-    <div class="error-actions">
-      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Kembali ke Beranda</a>
-      <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Login Ulang</a>
+<div class="shell error-wrap">
+  <div class="error-card">
+    <span class="error-code">403 &middot; Forbidden</span>
+    <h1>You do not have access to this page</h1>
+    <p>This area requires an administrator session. If your session expired, sign in again.</p>
+    <div class="row">
+      <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in</a>
+      <a class="btn" href="{{ url_for('public.home') }}">Back to home</a>
     </div>
   </div>
-</section>
+</div>
 {% endblock %}

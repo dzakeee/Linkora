@@ -1,81 +1,58 @@
-{# Base layout: shared shell, navigation, flash messages and footer. #}
+{# Base document: head (SEO/Open Graph), skip link, toast outlet, scripts.
+   Layouts (public shell / admin console) fill the `layout` block. #}
 <!DOCTYPE html>
-<html lang="id" data-theme="dark">
+<html lang="en"{% if theme_pref %} data-theme="{{ theme_pref }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ app_name() }}{% endblock %}</title>
-  <meta name="description" content="{% block description %}Linkora - URL shortener cepat, aman, dan gratis dengan custom alias, analitik klik, dan QR code.{% endblock %}">
-  <meta name="theme-color" content="#0b1120">
-  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="{% block description %}{{ site_tagline() }}{% endblock %}">
+  <link rel="canonical" href="{% block canonical %}{{ absolute_url(request.path) }}{% endblock %}">
+  <meta name="robots" content="{% block robots %}index,follow{% endblock %}">
+
+  {# Open Graph / Twitter #}
+  <meta property="og:site_name" content="{{ app_name() }}">
+  <meta property="og:title" content="{% block og_title %}{{ app_name() }} — short links with aliases you choose{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}{{ site_tagline() }}{% endblock %}">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:url" content="{{ absolute_url(request.path) }}">
+  <meta property="og:image" content="{{ absolute_url('/static/img/og-card.svg') }}">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ app_name() }}">
+  <meta name="twitter:description" content="{{ site_tagline() }}">
+  <meta name="twitter:image" content="{{ absolute_url('/static/img/og-card.svg') }}">
+
+  <meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101314" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
 
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans-var.woff2') }}"
+        as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/linkora.css') }}">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-  <a class="skip-link" href="#main">Lewati ke konten utama</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="{{ url_for('public.home') }}" aria-label="{{ app_name() }} beranda">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"></path>
-            <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"></path>
-          </svg>
-        </span>
-        <span class="brand-text">{{ app_name() }}</span>
-      </a>
+  {% block layout %}{% endblock %}
 
-      <nav class="site-nav" aria-label="Navigasi utama">
-        {% if admin_logged_in %}
-          <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
-          <a href="{{ url_for('admin.links') }}">Kelola Link</a>
-          <a class="btn btn-primary btn-sm" href="{{ url_for('admin.create_link') }}">+ Link Baru</a>
-          <form action="{{ url_for('auth.logout') }}" method="post" class="inline-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-ghost btn-sm">Logout</button>
-          </form>
-        {% else %}
-          <a href="{{ url_for('public.home') }}">Beranda</a>
-          <a href="{{ url_for('public.about') }}">Tentang</a>
-          <a class="btn btn-primary btn-sm" href="{{ url_for('auth.login') }}">Login Admin</a>
-        {% endif %}
-      </nav>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  {# Destructive-action confirmation. Populated by linkora.js from data-confirm
+     on the submitting form; falls back to window.confirm where <dialog> is
+     unavailable. #}
+  <dialog class="modal" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="modal-body">
+      <h2 id="confirm-title">Confirm action</h2>
+      <p id="confirm-message">Are you sure?</p>
     </div>
-  </header>
-
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-      <div class="container flash-stack" role="status" aria-live="polite">
-        {% for category, message in messages %}
-          <div class="flash flash-{{ category }}">
-            <span class="flash-text">{{ message }}</span>
-            <button type="button" class="flash-close" aria-label="Tutup">&times;</button>
-          </div>
-        {% endfor %}
-      </div>
-    {% endif %}
-  {% endwith %}
-
-  <main id="main" class="site-main">
-    {% block content %}{% endblock %}
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <p class="footer-tagline">{{ site_tagline() }}</p>
-      <p class="footer-copy">
-        &copy; {{ current_year() }} {{ app_name() }} &middot; Dibangun dengan Flask
-      </p>
-      <nav class="footer-nav" aria-label="Navigasi footer">
-        <a href="{{ url_for('public.about') }}">Tentang</a>
-        <a href="{{ url_for('public.terms') }}">Ketentuan</a>
-        <a href="{{ url_for('public.health') }}">Status</a>
-      </nav>
+    <div class="modal-actions">
+      <button type="button" class="btn" data-confirm-cancel>Cancel</button>
+      <button type="button" class="btn btn-danger" data-confirm-ok>Continue</button>
     </div>
-  </footer>
+  </dialog>
 
   <script src="{{ url_for('static', filename='js/linkora.js') }}" defer></script>
   {% block scripts %}{% endblock %}

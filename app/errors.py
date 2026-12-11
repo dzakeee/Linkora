@@ -23,12 +23,12 @@ class ValidationError(LinkoraError):
 class AliasTakenError(ValidationError):
     """Raised when a custom alias already exists."""
 
-    def __init__(self, message: str = "Alias tersebut sudah digunakan.") -> None:
+    def __init__(self, message: str = "That alias is already taken.") -> None:
         super().__init__(message, field="alias")
 
 
 class UnsafeURLError(ValidationError):
     """Raised when a URL is malformed or points somewhere unsafe."""
 
-    def __init__(self, message: str = "URL tidak valid atau tidak diizinkan.") -> None:
+    def __init__(self, message: str = "The URL is invalid or not allowed.") -> None:
         super().__init__(message, field="original_url")

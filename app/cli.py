@@ -24,11 +24,11 @@ from app.models import Click, Link, utcnow
 #: ``(alias, destination, title, expires_in_days)`` for the demo seeder.
 DEMO_LINKS: tuple[tuple[str, str, str, int | None], ...] = (
     ("dzaky", "https://github.com/dzakeee/Linkora", "Repository Linkora", None),
-    ("docs", "https://docs.python.org/3/", "Dokumentasi Python 3", None),
+    ("docs", "https://docs.python.org/3/", "Python 3 documentation", None),
     (
         "promo",
         "https://example.com/products/electronics/very-long-url",
-        "Kampanye Promo Elektronik",
+        "Electronics promo campaign",
         30,
     ),
 )

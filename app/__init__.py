@@ -8,7 +8,7 @@ import re
 import sys
 from datetime import timezone
 
-from flask import Flask, jsonify, render_template, session
+from flask import Flask, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -193,9 +193,13 @@ def _register_context_processors(app: Flask) -> None:
         the variable is Jinja-undefined and the admin menu silently never shows.
         """
         username = session.get("admin_username")
+        pinned = (request.cookies.get("linkora_theme") or "").strip().lower()
         return {
             "admin_logged_in": bool(username),
             "current_admin": username or "",
+            # Rendered on <html data-theme>, so a pinned theme never flashes:
+            # the browser cannot run an inline bootstrap script under our CSP.
+            "theme_pref": pinned if pinned in {"light", "dark"} else "",
         }
 
 
@@ -237,7 +241,7 @@ def _register_error_handlers(app: Flask) -> None:
             render_template(
                 "errors/400.html",
                 message=error.message,
-                title="Permintaan Tidak Valid",
+                title="Invalid request",
             ),
             400,
         )
@@ -257,11 +261,11 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(429)
     def _handle_429(error):
         if wants_json():
-            return jsonify({"ok": False, "error": "Terlalu banyak permintaan."}), 429
+            return jsonify({"ok": False, "error": "Too many requests."}), 429
         return (
             render_template(
                 "errors/429.html",
-                message=getattr(error, "description", "Terlalu banyak permintaan."),
+                message=getattr(error, "description", "Too many requests."),
             ),
             429,
         )
@@ -298,7 +302,7 @@ def _register_error_handlers(app: Flask) -> None:
             return _handle_http_exception(error)
         app.logger.exception("Unhandled exception: %s", error)
         if wants_json():
-            return jsonify({"ok": False, "error": "Terjadi kesalahan server."}), 500
+            return jsonify({"ok": False, "error": "Something went wrong on our side."}), 500
         return render_template("errors/500.html"), 500
 
 

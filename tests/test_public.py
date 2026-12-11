@@ -101,7 +101,7 @@ def test_unknown_alias_returns_404(client):
 def test_expired_link_returns_410(client, expired_link):
     response = client.get("/kadaluarsa")
     assert response.status_code == 410
-    assert b"kedaluwarsa" in response.data.lower()
+    assert b"expired" in response.data.lower()
 
 
 def test_expired_link_does_not_record_click(client, app, expired_link):
@@ -112,7 +112,7 @@ def test_expired_link_does_not_record_click(client, app, expired_link):
 def test_disabled_link_returns_410(client, disabled_link):
     response = client.get("/nonaktif")
     assert response.status_code == 410
-    assert b"dinonaktifkan" in response.data.lower()
+    assert b"disabled" in response.data.lower()
 
 
 def test_expired_link_becomes_active_when_expiry_moved(app, sample_link):
@@ -204,7 +204,7 @@ def test_redirect_returns_503_when_database_is_unavailable(app):
     try:
         response = client.get("/dzaky")
         assert response.status_code == 503
-        assert b"tidak tersedia" in response.data.lower()
+        assert b"unavailable" in response.data.lower()
     finally:
         with app.app_context():
             db.create_all()

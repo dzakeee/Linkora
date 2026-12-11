@@ -1,0 +1,33 @@
+# Files the Vercel CLI must never upload with a deployment.
+# Git already ignores most of these, but a CLI deploy uploads the working
+# directory, so this list is enforced separately and deliberately.
+.git
+.vercel
+.venv
+venv
+env
+instance
+.pytest_cache
+.mypy_cache
+.ruff_cache
+__pycache__
+*.py[cod]
+*.log
+
+# Secrets — never uploaded, never bundled.
+.linkora-secrets
+.linkora-secrets.*
+!.linkora-secrets.example
+render-env-for-dashboard.env
+.env
+.env.*
+!.env.example
+
+# Agent/session artefacts
+.hermes-context
+
+# Not needed by the serverless function (kept in the repo, not in the bundle).
+archive
+tests
+.github
+docs

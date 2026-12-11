@@ -135,7 +135,7 @@ def test_validate_alias_rejects_invalid(alias):
 def test_validate_alias_rejects_reserved_names_case_insensitively(alias):
     with pytest.raises(ValidationError) as exc:
         validate_alias(alias, min_length=3, max_length=32, reserved=RESERVED)
-    assert "tidak tersedia" in exc.value.message
+    assert "reserved" in exc.value.message
 
 
 def test_validate_alias_respects_custom_bounds():

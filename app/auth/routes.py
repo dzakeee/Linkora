@@ -35,7 +35,7 @@ def _safe_next(target: str | None) -> str:
 @limiter.limit(
     "10 per minute",
     methods=["POST"],
-    error_message="Terlalu banyak percobaan login. Coba lagi beberapa saat lagi.",
+    error_message="Too many login attempts. Try again in a minute.",
 )
 def login():
     """Authenticate the single administrator account."""
@@ -51,13 +51,13 @@ def login():
             session["admin_username"] = username
             session.permanent = True
             logger.info("Administrator '%s' logged in", username)
-            flash("Selamat datang kembali!", "success")
+            flash("Signed in.", "success")
             target = request.args.get("next") or request.form.get("next")
             return redirect(_safe_next(target))
 
         # Deliberately vague: never reveal which part was wrong.
         logger.warning("Failed admin login for username '%s'", username[:64])
-        flash("Username atau password salah.", "error")
+        flash("Incorrect username or password.", "error")
         return render_template("auth/login.html", username=username), 401
 
     return render_template("auth/login.html", username="")
@@ -74,5 +74,5 @@ def logout():
     session.clear()
     if username:
         logger.info("Administrator '%s' logged out", username)
-    flash("Anda telah logout.", "success")
+    flash("Signed out.", "success")
     return redirect(url_for("public.home"))

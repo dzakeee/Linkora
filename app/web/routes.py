@@ -63,7 +63,21 @@ def home():
         db.session.rollback()
         logger.warning("Landing page stats unavailable; showing zeros", exc_info=True)
 
-    return render_template("web/home.html", stats=stats)
+    # Real links make the landing page honest; the template falls back to
+    # clearly-labelled examples on a fresh installation.
+    examples = []
+    try:
+        examples = (
+            Link.query.filter(Link.is_active.is_(True))
+            .order_by(Link.click_count.desc(), Link.created_at.desc())
+            .limit(3)
+            .all()
+        )
+    except Exception:
+        db.session.rollback()
+        logger.warning("Landing page examples unavailable", exc_info=True)
+
+    return render_template("web/home.html", stats=stats, examples=examples)
 
 
 @bp.get("/about")
@@ -192,9 +206,9 @@ def handle_redirect(alias: str):
         return (
             render_template(
                 "errors/410.html",
-                title="Link Dinonaktifkan",
-                heading="Link ini dinonaktifkan",
-                message="Pemilik link telah menonaktifkan tautan ini sementara.",
+                title="Link disabled",
+                heading="This link has been disabled",
+                message="Its owner switched this link off. It may be re-enabled later.",
             ),
             410,
         )
@@ -203,9 +217,9 @@ def handle_redirect(alias: str):
         return (
             render_template(
                 "errors/410.html",
-                title="Link Kedaluwarsa",
-                heading="Link ini sudah kedaluwarsa",
-                message="Masa berlaku tautan ini telah berakhir.",
+                title="Link expired",
+                heading="This link has expired",
+                message="Its expiry date has passed, so it no longer redirects.",
             ),
             410,
         )
@@ -244,8 +258,8 @@ def _unavailable_response():
         render_template(
             "errors/503.html",
             message=(
-                "Database sedang tidak dapat diakses. Ini biasanya sementara - "
-                "silakan coba lagi sebentar lagi."
+                "The database is not reachable right now. This is usually temporary - "
+                "please try again in a few seconds."
             ),
         ),
         503,

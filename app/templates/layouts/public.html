@@ -1,0 +1,75 @@
+{# Public shell: top bar, content, footer. Used by the landing, about, terms
+   and auth pages. #}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+
+{% block layout %}
+<header class="topbar">
+  <div class="shell topbar-in">
+    <a class="brand" href="{{ url_for('public.home') }}" aria-label="{{ app_name() }} — home">
+      <span class="brand-mark">{{ icon("link", 26) }}</span>
+      <span class="brand-name">{{ app_name() }}</span>
+    </a>
+
+    <nav class="nav" id="site-nav" aria-label="Main navigation">
+      {% if admin_logged_in %}
+        <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('admin.links') }}">Links</a>
+        <a href="{{ url_for('admin.settings') }}">Settings</a>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('admin.create_link') }}">
+          {{ icon("plus", 14) }} New link
+        </a>
+      {% else %}
+        <a href="{{ url_for('public.home') }}"
+           {% if request.endpoint == 'public.home' %}aria-current="page"{% endif %}>Home</a>
+        <a href="{{ url_for('public.about') }}"
+           {% if request.endpoint == 'public.about' %}aria-current="page"{% endif %}>How it works</a>
+        <a href="{{ url_for('public.terms') }}"
+           {% if request.endpoint == 'public.terms' %}aria-current="page"{% endif %}>Terms</a>
+        {# Quiet by design: the hero carries the page's single filled CTA. #}
+        <a class="btn btn-quiet btn-sm" href="{{ url_for('auth.login') }}">Admin login</a>
+      {% endif %}
+    </nav>
+
+    <div class="nav-tools">
+      <button type="button" class="theme-toggle" data-theme-toggle
+              aria-label="Switch light or dark theme" title="Switch theme">
+        <span class="icon-moon">{{ icon("moon", 15) }}</span>
+        <span class="icon-sun">{{ icon("sun", 15) }}</span>
+      </button>
+      <button type="button" class="nav-toggle" data-nav-toggle aria-controls="site-nav"
+              aria-expanded="false" aria-label="Open navigation menu">
+        {{ icon("menu", 16) }}
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="{% block main_class %}{% endblock %}">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="shell footer-in">
+    <div>
+      <a class="brand" href="{{ url_for('public.home') }}" aria-label="{{ app_name() }} — home">
+        <span class="brand-mark">{{ icon("link", 22) }}</span>
+        <span class="brand-name">{{ app_name() }}</span>
+      </a>
+      <p class="footer-tag">{{ site_tagline() }}</p>
+    </div>
+    <nav class="footer-nav" aria-label="Footer navigation">
+      <a href="{{ url_for('public.about') }}">How it works</a>
+      <a href="{{ url_for('public.terms') }}">Terms</a>
+      <a href="{{ url_for('public.health') }}">Status</a>
+      {% if not admin_logged_in %}<a href="{{ url_for('auth.login') }}">Admin login</a>{% endif %}
+    </nav>
+  </div>
+  <div class="shell">
+    <p class="footer-copy">
+      &copy; {{ current_year() }} {{ app_name() }} &middot; Aliases you choose, analytics without
+      storing IP addresses.
+    </p>
+  </div>
+</footer>
+{% endblock %}

@@ -102,7 +102,7 @@ def test_positive_int_arg_rejects_non_numeric(app):
     with app.test_request_context("/admin/links?page=abc"):
         with pytest.raises(ValidationError) as exc:
             positive_int_arg("page", default=1, minimum=1)
-        assert "angka" in exc.value.message
+        assert "whole number" in exc.value.message
         assert exc.value.field == "page"
 
 

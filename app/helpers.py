@@ -45,7 +45,7 @@ def admin_required(view):
     @functools.wraps(view)
     def wrapper(*args, **kwargs):
         if not session.get("admin_username"):
-            flash("Silakan login terlebih dahulu.", "warning")
+            flash("Please sign in first.", "warning")
             return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         return view(*args, **kwargs)
 
@@ -123,7 +123,7 @@ def positive_int_arg(
         value = int(str(raw).strip())
     except (TypeError, ValueError):
         raise ValidationError(
-            f"Parameter '{name}' harus berupa angka bulat.", field=name
+            f"'{name}' must be a whole number.", field=name
         ) from None
     if value < minimum:
         return minimum
@@ -215,7 +215,7 @@ def parse_datetime_local(value: str | None) -> datetime | None:
             continue
 
     if parsed is None:
-        raise ValueError("Format tanggal/waktu tidak valid.")
+        raise ValueError("That date and time format is not valid.")
 
     return parsed.replace(tzinfo=app_timezone()).astimezone(timezone.utc)
 

@@ -65,53 +65,53 @@ def normalize_url(raw: str) -> str:
     Returns the normalised absolute URL.
     """
     if raw is None:
-        raise UnsafeURLError("URL wajib diisi.")
+        raise UnsafeURLError("A destination URL is required.")
 
     url = raw.strip()
 
     if not url:
-        raise UnsafeURLError("URL wajib diisi.")
+        raise UnsafeURLError("A destination URL is required.")
 
     if _CONTROL_CHARS_RE.search(url):
-        raise UnsafeURLError("URL mengandung karakter yang tidak diizinkan.")
+        raise UnsafeURLError("The URL contains characters that are not allowed.")
 
     if len(url) > 4096:
-        raise UnsafeURLError("URL terlalu panjang.")
+        raise UnsafeURLError("The URL is too long.")
 
     # A bare "example.com/path" is a common paste; assume HTTPS.
     if "://" not in url:
         if url.lower().startswith(tuple(f"{s}:" for s in DANGEROUS_SCHEMES)):
-            raise UnsafeURLError("Skema URL tersebut tidak diizinkan.")
+            raise UnsafeURLError("That URL scheme is not allowed.")
         url = "https://" + url
 
     try:
         parts = urlsplit(url)
     except ValueError as exc:
-        raise UnsafeURLError("URL tidak dapat diparse.") from exc
+        raise UnsafeURLError("The URL could not be parsed.") from exc
 
     scheme = (parts.scheme or "").lower()
 
     if scheme in DANGEROUS_SCHEMES:
         raise UnsafeURLError(
-            f"Skema '{scheme}:' tidak diizinkan. Gunakan http atau https."
+            f"The '{scheme}:' scheme is not allowed. Use http or https."
         )
     if scheme not in {"http", "https"}:
-        raise UnsafeURLError("Hanya URL http:// dan https:// yang diizinkan.")
+        raise UnsafeURLError("Only http:// and https:// URLs are allowed.")
 
     if parts.username or parts.password:
-        raise UnsafeURLError("URL dengan kredensial (user:pass@host) diblokir.")
+        raise UnsafeURLError("URLs with embedded credentials (user:pass@host) are blocked.")
 
     hostname = (parts.hostname or "").strip().rstrip(".")
 
     if not hostname:
-        raise UnsafeURLError("URL harus memiliki hostname yang valid.")
+        raise UnsafeURLError("The URL must contain a valid hostname.")
 
     _assert_public_hostname(hostname)
 
     try:
         port = parts.port
     except ValueError as exc:
-        raise UnsafeURLError("Port pada URL tidak valid.") from exc
+        raise UnsafeURLError("The URL port is not valid.") from exc
 
     netloc = hostname
     if ":" in hostname and not hostname.startswith("["):
@@ -127,7 +127,7 @@ def _assert_public_hostname(hostname: str) -> None:
     lowered = hostname.lower()
 
     if lowered in BLOCKED_HOSTNAMES or lowered.endswith(".localhost"):
-        raise UnsafeURLError("Host lokal tidak diizinkan untuk URL publik.")
+        raise UnsafeURLError("Local hosts are not allowed as public destinations.")
 
     # IP literal?
     try:
@@ -137,15 +137,15 @@ def _assert_public_hostname(hostname: str) -> None:
 
     if ip is not None:
         if not ip.is_global:
-            raise UnsafeURLError("Alamat IP privat/loopback tidak diizinkan.")
+            raise UnsafeURLError("Private and loopback IP addresses are not allowed.")
         return
 
     if not _HOSTNAME_RE.match(hostname):
-        raise UnsafeURLError("Hostname pada URL tidak valid.")
+        raise UnsafeURLError("The URL hostname is not valid.")
 
     # A single label ("intranet") is not reachable from the public internet.
     if "." not in hostname:
-        raise UnsafeURLError("Hostname harus berupa domain publik (contoh: example.com).")
+        raise UnsafeURLError("The hostname must be a public domain, for example example.com.")
 
 
 def resolve_hostname(hostname: str) -> list[str]:
@@ -185,33 +185,33 @@ def validate_alias(
       can never shadow an application route.
     """
     if raw is None:
-        raise ValidationError("Alias wajib diisi.", field="alias")
+        raise ValidationError("An alias is required.", field="alias")
 
     alias = raw.strip()
 
     if not alias:
-        raise ValidationError("Alias wajib diisi.", field="alias")
+        raise ValidationError("An alias is required.", field="alias")
 
     if len(alias) < min_length:
         raise ValidationError(
-            f"Alias minimal {min_length} karakter.", field="alias"
+            f"The alias must be at least {min_length} characters.", field="alias"
         )
 
     if len(alias) > max_length:
         raise ValidationError(
-            f"Alias maksimal {max_length} karakter.", field="alias"
+            f"The alias must be at most {max_length} characters.", field="alias"
         )
 
     if not ALIAS_PATTERN.match(alias):
         raise ValidationError(
-            "Alias hanya boleh berisi huruf, angka, tanda hubung (-), dan "
-            "garis bawah (_), serta harus diawali dan diakhiri huruf atau angka.",
+            "Use letters, digits, hyphen (-) and underscore (_) only; the alias "
+            "must start and end with a letter or digit.",
             field="alias",
         )
 
     if alias.lower() in reserved:
         raise ValidationError(
-            f"Alias '{alias}' tidak tersedia karena digunakan sistem.",
+            f"'{alias}' is reserved by the system and cannot be used.",
             field="alias",
         )
 
@@ -233,7 +233,7 @@ def ensure_alias_available(alias: str, *, exclude_id: int | None = None) -> None
         query = query.filter(Link.id != exclude_id)
 
     if db.session.query(query.exists()).scalar():
-        raise AliasTakenError(f"Alias '{alias}' sudah digunakan. Pilih yang lain.")
+        raise AliasTakenError(f"'{alias}' is already in use. Pick another one.")
 
 
 def looks_like_own_short_url(url: str, base_url: str) -> bool:

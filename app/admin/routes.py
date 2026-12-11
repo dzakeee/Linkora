@@ -182,13 +182,14 @@ def links():
 @limiter.limit("60 per hour", methods=["POST"])
 def create_link():
     """Create a new short link with a mandatory custom alias."""
-    form = {"alias": "", "original_url": "", "title": "", "expires_at": ""}
+    form = {"alias": "", "original_url": "", "title": "", "notes": "", "expires_at": ""}
 
     if request.method == "POST":
         form = {
             "alias": (request.form.get("alias") or "").strip(),
             "original_url": (request.form.get("original_url") or "").strip(),
             "title": (request.form.get("title") or "").strip(),
+            "notes": (request.form.get("notes") or "").strip(),
             "expires_at": (request.form.get("expires_at") or "").strip(),
         }
 
@@ -200,10 +201,10 @@ def create_link():
         except Exception:
             db.session.rollback()
             logger.exception("Failed to create link")
-            flash("Gagal menyimpan link. Silakan coba lagi.", "error")
+            flash("Could not save the link. Please try again.", "error")
             return render_template("admin/link_form.html", form=form, mode="create"), 500
 
-        flash(f"Link '{link.alias}' berhasil dibuat.", "success")
+        flash(f"Short link /{link.alias} created.", "success")
         return redirect(url_for("admin.link_detail", link_id=link.id))
 
     # The administrator's configured default expiry pre-fills the form, so the
@@ -275,6 +276,7 @@ def edit_link(link_id: int):
             "alias": (request.form.get("alias") or "").strip(),
             "original_url": (request.form.get("original_url") or "").strip(),
             "title": (request.form.get("title") or "").strip(),
+            "notes": (request.form.get("notes") or "").strip(),
             "expires_at": (request.form.get("expires_at") or "").strip(),
         }
 
@@ -291,7 +293,7 @@ def edit_link(link_id: int):
         except Exception:
             db.session.rollback()
             logger.exception("Failed to update link %s", link_id)
-            flash("Gagal memperbarui link. Silakan coba lagi.", "error")
+            flash("Could not update the link. Please try again.", "error")
             return (
                 render_template(
                     "admin/link_form.html", form=form, mode="edit", link=link
@@ -299,13 +301,14 @@ def edit_link(link_id: int):
                 500,
             )
 
-        flash("Perubahan berhasil disimpan.", "success")
+        flash("Changes saved.", "success")
         return redirect(url_for("admin.link_detail", link_id=link.id))
 
     form = {
         "alias": link.alias,
         "original_url": link.original_url,
         "title": link.title or "",
+        "notes": link.notes or "",
         "expires_at": link.expires_at.strftime("%Y-%m-%dT%H:%M")
         if link.expires_at
         else "",
@@ -325,8 +328,8 @@ def toggle_link(link_id: int):
 
     link.is_active = not link.is_active
     db.session.commit()
-    state = "diaktifkan" if link.is_active else "dinonaktifkan"
-    flash(f"Link '{link.alias}' berhasil {state}.", "success")
+    state = "enabled" if link.is_active else "disabled"
+    flash(f"/{link.alias} is now {state}.", "success")
     # ``Referer`` is attacker-influenced: only a same-origin path is honoured.
     return redirect(safe_referrer(url_for("admin.links")))
 
@@ -343,7 +346,7 @@ def delete_link(link_id: int):
     db.session.delete(link)
     db.session.commit()
     logger.info("Deleted link '%s'", alias)
-    flash(f"Link '{alias}' telah dihapus.", "success")
+    flash(f"/{alias} deleted.", "success")
     return redirect(url_for("admin.links"))
 
 
@@ -366,7 +369,7 @@ def settings():
             if days < 0 or days > current_app.config.get("MAX_EXPIRY_DAYS", 3650):
                 raise ValueError
         except ValueError:
-            flash("Default masa berlaku harus berupa angka hari yang wajar.", "error")
+            flash("Enter a sensible number of days (0 or more).", "error")
             return redirect(url_for("admin.settings"))
 
         Setting.set("site_title", site_title or defaults["site_title"])
@@ -375,7 +378,7 @@ def settings():
         db.session.commit()
         # The in-process cache must not keep serving the previous values.
         invalidate_site_settings()
-        flash("Pengaturan berhasil disimpan.", "success")
+        flash("Settings saved.", "success")
         return redirect(url_for("admin.settings"))
 
     values = {**defaults, **Setting.as_dict()}
@@ -426,7 +429,7 @@ def api_check_alias():
     exclude_id = request.args.get("exclude_id", type=int)
 
     if not alias:
-        return jsonify({"ok": True, "available": False, "reason": "Alias wajib diisi."})
+        return jsonify({"ok": True, "available": False, "reason": "Enter an alias first."})
 
     try:
         validated = validate_alias(
@@ -443,8 +446,8 @@ def api_check_alias():
         query = query.filter(Link.id != exclude_id)
 
     if db.session.query(query.exists()).scalar():
-        return jsonify({"ok": True, "available": False, "reason": "Alias sudah dipakai."})
-    return jsonify({"ok": True, "available": True, "reason": "Alias tersedia."})
+        return jsonify({"ok": True, "available": False, "reason": "That alias is already taken."})
+    return jsonify({"ok": True, "available": True, "reason": "This alias is available."})
 
 
 # ----------------------------------------------------------------------
@@ -467,7 +470,7 @@ def _persist_link(form: dict, *, link: Link | None) -> Link:
     raw_url = form.get("original_url", "")
     if len(raw_url) > current_app.config["MAX_URL_LENGTH"]:
         raise ValidationError(
-            f"URL maksimal {current_app.config['MAX_URL_LENGTH']} karakter.",
+            f"The URL must be at most {current_app.config['MAX_URL_LENGTH']} characters.",
             field="original_url",
         )
     original_url = normalize_url(raw_url)
@@ -475,14 +478,15 @@ def _persist_link(form: dict, *, link: Link | None) -> Link:
     public_base = base_url()
     if looks_like_own_short_url(original_url, public_base):
         raise ValidationError(
-            "URL tujuan tidak boleh menunjuk ke domain Linkora sendiri "
-            "(mencegah redirect berulang).",
+            "The destination cannot point at Linkora's own domain "
+            "(that would create a redirect loop).",
             field="original_url",
         )
 
     expires_at = _resolve_expiry(form.get("expires_at"))
 
     title = (form.get("title") or "").strip()[:200] or None
+    notes = (form.get("notes") or "").strip()[:2000] or None
 
     if link is None:
         link = Link(alias=alias)
@@ -491,6 +495,7 @@ def _persist_link(form: dict, *, link: Link | None) -> Link:
     link.alias = alias
     link.original_url = original_url
     link.title = title
+    link.notes = notes
     link.expires_at = expires_at
 
     db.session.commit()
@@ -534,7 +539,7 @@ def _resolve_expiry(raw: str | None) -> datetime | None:
         max_days = int(current_app.config.get("MAX_EXPIRY_DAYS", 3650))
         if days > max_days:
             raise ValidationError(
-                f"Masa berlaku maksimal {max_days} hari.", field="expires_at"
+                f"Expiry can be at most {max_days} days.", field="expires_at"
             )
         return utcnow() + timedelta(days=days)
 
@@ -548,6 +553,6 @@ def _resolve_expiry(raw: str | None) -> datetime | None:
 
     if parsed <= utcnow():
         raise ValidationError(
-            "Tanggal kedaluwarsa harus di masa depan.", field="expires_at"
+            "The expiry date must be in the future.", field="expires_at"
         )
     return parsed

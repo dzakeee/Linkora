@@ -83,3 +83,6 @@ render-build.log
 *.log
 .vercel
 .env*
+
+# --- Local agent context (transkrip sesi, bisa memuat rahasia) --------
+.hermes-context/

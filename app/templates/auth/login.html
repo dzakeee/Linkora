@@ -1,17 +1,23 @@
-{% extends "base.html" %}
-{% block title %}Login Admin &middot; {{ app_name() }}{% endblock %}
-{% block description %}Halaman login administrator Linkora.{% endblock %}
-{% block body_class %}auth-page{% endblock %}
+{% extends "layouts/public.html" %}
+{% from "_icons.html" import icon %}
+
+{% block title %}Admin login &middot; {{ app_name() }}{% endblock %}
+{% block description %}Administrator login for {{ app_name() }}.{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block body_class %}page-auth{% endblock %}
 
 {% block content %}
-<section class="auth-wrapper">
-  <div class="card auth-card">
-    <header class="auth-head">
-      <h1>Login Administrator</h1>
-      <p class="muted">Masuk untuk mengelola short link dan melihat analitik.</p>
-    </header>
+<section class="auth-wrap">
+  <div class="auth-card">
+    <h1>Sign in</h1>
+    <p class="muted small" style="margin-bottom:24px">
+      One administrator account, configured through environment variables.
+    </p>
 
-    <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}" class="form" novalidate>
+    {% include "_flashes.html" %}
+
+    <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}"
+          class="form" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="field">
@@ -27,17 +33,17 @@
           <input id="password" name="password" type="password"
                  autocomplete="current-password" required>
           <button type="button" class="input-affix" data-toggle-password="password"
-                  aria-label="Tampilkan password">Lihat</button>
+                  aria-label="Show password">Show</button>
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary btn-block">Masuk</button>
+      <button type="submit" class="btn btn-primary btn-block">{{ icon("logout", 15) }} Log in</button>
     </form>
 
-    <p class="auth-note muted small">
-      Kredensial administrator dikonfigurasi melalui environment variables
-      (<code>ADMIN_USERNAME</code> dan <code>ADMIN_PASSWORD_HASH</code>) dan tidak
-      pernah disimpan di database.
+    <p class="auth-note">
+      Credentials come from <code>ADMIN_USERNAME</code> and <code>ADMIN_PASSWORD_HASH</code>.
+      No administrator record exists in the database, and the password hash is never
+      displayed by the application.
     </p>
   </div>
 </section>

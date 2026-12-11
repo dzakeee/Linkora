@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 #: Fallbacks used before anything is stored, and whenever the DB is unreachable.
 DEFAULTS: dict[str, str] = {
     "site_title": "Linkora",
-    "site_tagline": "Short link yang rapi, aman, dan sepenuhnya milikmu.",
+    "site_tagline": "Short links that stay short, safe, and entirely yours.",
     "default_expiry_days": "0",
 }
 

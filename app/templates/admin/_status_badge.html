@@ -1,6 +1,8 @@
-{# Reusable status badge. Expects: link #}
-<span class="badge badge-{{ link.status }}">
-  {% if link.status == 'active' %}Aktif
-  {% elif link.status == 'expired' %}Kedaluwarsa
-  {% else %}Nonaktif{% endif %}
-</span>
+{# Status badge. Expects `link` in the surrounding context. #}
+{% if link.status == 'active' %}
+  <span class="badge badge-active">Active</span>
+{% elif link.status == 'expired' %}
+  <span class="badge badge-expired">Expired</span>
+{% else %}
+  <span class="badge badge-disabled">Disabled</span>
+{% endif %}

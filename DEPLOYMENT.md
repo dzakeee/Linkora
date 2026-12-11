@@ -3,6 +3,21 @@
 Panduan operasional langkah demi langkah. Kedua layanan punya **free tier
 permanen tanpa kartu kredit**.
 
+## Status per Desember 2026
+
+| Hal | Keadaan |
+| --- | --- |
+| Hosting produksi | Vercel Hobby, project `dzaky12/linkora`, region `sin1` |
+| URL produksi | <https://linkora-ten-theta.vercel.app> |
+| Database | Neon PostgreSQL (pooled) |
+| Auto-deploy GitHub | **Belum aktif** — integrasi Git Vercel belum punya akses ke repo. Lihat [GitHub → Vercel](#github--vercel-belum-terhubung) |
+| Domain `linkora.com` | **Tidak bisa dipakai** — milik pihak lain. Lihat [Domain custom](#domain-custom-status) |
+| Render | Arsip. Tooling di `archive/render/`, blueprint di `archive/render/render.yaml` |
+| Script deploy | `scripts/deploy/deploy_vercel.py` (jalur lama `scripts/deploy_vercel.py` sudah dipindah) |
+
+> Semua path script di dokumen ini sudah memakai struktur folder baru:
+> `scripts/lib/`, `scripts/deploy/`, `scripts/db/`, `scripts/security/`, `scripts/dev/`.
+
 > **PENTING:** Jangan menempelkan password, connection string, atau
 > `SECRET_KEY` ke chat, issue, atau commit. Semua nilai rahasia Linkora
 > ditulis ke file `.linkora-secrets` yang **gitignored**.
@@ -364,3 +379,75 @@ terdokumentasi di riwayat commit):
    paket dinamai ulang menjadi `app/web`.
 3. `wants_json()` memakai perbandingan Accept yang tidak strict, sehingga
    `Accept: */*` membuat halaman 404 kustom tidak tampil.
+
+---
+
+## GitHub → Vercel (belum terhubung)
+
+Project Vercel melaporkan `Git Repository: Not connected`. `vercel git connect`
+menolak dengan:
+
+```
+You need admin or write access to the repository "Linkora" to link it. (400)
+```
+
+Akun Vercel yang login (`dzakyalbartss-8967`, tim `dzaky12`) tidak punya akses
+ke repo `dzakeee/Linkora`. Langkah yang hanya bisa dilakukan pemilik akun:
+
+1. Buka <https://vercel.com/dzaky12/linkora/settings/git> → **Connect Git
+   Repository**.
+2. Pilih akun/organisasi GitHub yang memiliki `dzakeee/Linkora`, izinkan
+   *Vercel GitHub App* untuk repo tersebut (atau tambahkan akun Vercel sebagai
+   collaborator repo).
+3. Set **Production Branch** = `main`; biarkan *automatic deployments* aktif.
+4. Push satu commit ke `main` dan pastikan deployment baru muncul tanpa CLI.
+
+Sampai langkah itu selesai, deploy produksi memakai CLI:
+
+```bash
+vercel deploy --prod --yes
+```
+
+---
+
+## Domain custom (status)
+
+`linkora.com` **tidak dimiliki akun ini** dan tidak dapat diverifikasi:
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| RDAP Verisign | terdaftar 2019-02-20, expire 2029-02-20, registrar GMO Internet / Onamae.com |
+| Nameserver | `01.dnsv.jp` … `04.dnsv.jp` (ValueDomain) |
+| Isi domain | `https://www.linkora.com/` menyajikan situs Next.js aktif |
+| `vercel domains ls` | 0 domain di tim `dzaky12` |
+| `vercel domains inspect linkora.com` | "You don't have access to the domain" |
+
+Karena record verifikasi (`TXT _vercel.linkora.com`) hanya bisa ditulis oleh
+pemilik DNS, langkah ini berhenti di sini secara eksternal. **Jangan** mencoba
+memindahkan nameserver atau menambah record ke domain orang lain.
+
+### Memasang domain lain nanti (tanpa ubah kode)
+
+1. Beli/pilih domain yang benar-benar dimiliki, tambahkan di Vercel → ikuti
+   record DNS yang diminta Vercel.
+2. Set environment variable `BASE_URL=https://domain-kamu` (Production).
+3. Redeploy: `vercel deploy --prod --yes`.
+4. Verifikasi: `python scripts/dev/smoke_test.py https://domain-kamu`.
+
+Short link, QR, canonical, dan metadata Open Graph mengikuti `BASE_URL`.
+Cookie sesi tidak mematok `Domain`, jadi berjalan di domain mana pun.
+
+---
+
+## Rate limiting di produksi
+
+Default `memory://` hanya menghitung per instance. Untuk counter bersama:
+
+```bash
+# Upstash Redis contoh; token disimpan di .linkora-secrets, bukan di shell history
+RATELIMIT_STORAGE_URI=rediss://default:TOKEN@region.upstash.io:6379
+```
+
+Tambahkan sebagai environment variable Vercel (Production). Jika URI tidak valid
+atau driver `redis` tidak ada, aplikasi tetap boot, jatuh ke memory, dan menulis
+error yang meredaksi kredensial ke log.

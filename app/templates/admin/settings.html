@@ -1,50 +1,78 @@
-{% extends "base.html" %}
-{% block title %}Pengaturan &middot; {{ app_name() }}{% endblock %}
-{% block body_class %}admin-page{% endblock %}
+{% extends "layouts/console.html" %}
+{% from "_icons.html" import icon %}
+
+{% block title %}Settings &middot; {{ app_name() }}{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
 
 {% block content %}
-<div class="container section narrow">
-  <header class="page-head">
-    <div>
-      <h1>Pengaturan</h1>
-      <p class="muted">Preferensi yang dapat diubah tanpa redeploy.</p>
+<header class="console-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Stored in the database and applied immediately — no redeploy needed.</p>
+  </div>
+</header>
+
+<form method="post" action="{{ url_for('admin.settings') }}" class="form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Site identity</h2>
+      <span class="meta">Shown in the header, page titles, and footer</span>
     </div>
-  </header>
+    <div class="panel-body">
+      <div class="field">
+        <label for="site_title">Site name</label>
+        <input id="site_title" name="site_title" type="text" maxlength="120"
+               value="{{ values.site_title }}" autocomplete="off">
+        <p class="field-help">Used as the page title and the wordmark text.</p>
+      </div>
 
-  <form class="card form form-lg" method="post" action="{{ url_for('admin.settings') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-    <div class="field">
-      <label for="site_title">Nama Situs</label>
-      <input id="site_title" name="site_title" type="text" maxlength="120"
-             value="{{ values.site_title }}">
+      <div class="field">
+        <label for="site_tagline">Tagline</label>
+        <input id="site_tagline" name="site_tagline" type="text" maxlength="200"
+               value="{{ values.site_tagline }}" autocomplete="off">
+        <p class="field-help">One sentence that explains the product; appears in the footer and page metadata.</p>
+      </div>
     </div>
+  </div>
 
-    <div class="field">
-      <label for="site_tagline">Tagline</label>
-      <input id="site_tagline" name="site_tagline" type="text" maxlength="200"
-             value="{{ values.site_tagline }}">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>New link defaults</h2>
+      <span class="meta">Applied to the create form</span>
     </div>
-
-    <div class="field">
-      <label for="default_expiry_days">Masa Berlaku Default</label>
-      <input id="default_expiry_days" name="default_expiry_days" type="number"
-             min="0" max="{{ max_expiry_days }}" value="{{ values.default_expiry_days }}">
-      <p class="field-help">Dalam hari. Isi 0 agar link baru tidak pernah kedaluwarsa.</p>
+    <div class="panel-body">
+      <div class="field">
+        <label for="default_expiry_days">Default expiry</label>
+        <div class="input-group">
+          <input id="default_expiry_days" name="default_expiry_days" type="number"
+                 min="0" max="{{ max_expiry_days }}" value="{{ values.default_expiry_days }}"
+                 inputmode="numeric">
+          <span class="input-affix" aria-hidden="true">days</span>
+        </div>
+        <p class="field-help">0 means new links never expire. The date is pre-filled, not forced.</p>
+      </div>
     </div>
+  </div>
 
-    <div class="form-actions">
-      <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
-    </div>
-  </form>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">Save settings</button>
+    <a class="btn btn-quiet" href="{{ url_for('admin.dashboard') }}">Back to dashboard</a>
+  </div>
+</form>
 
-  <section class="card">
-    <h2>Informasi Deployment</h2>
+<section class="panel" style="margin-top:32px">
+  <div class="panel-head">
+    <h2>Runtime</h2>
+    <span class="meta">Read-only, from environment variables</span>
+  </div>
+  <div class="panel-body">
     <dl class="meta-list">
-      <dt>BASE_URL</dt>
+      <dt>Canonical base URL</dt>
       <dd class="break-all"><code>{{ base_url_value }}</code></dd>
 
-      <dt>Zona Waktu</dt>
+      <dt>Time zone</dt>
       <dd><code>{{ config.TZ }}</code></dd>
 
       <dt>Environment</dt>
@@ -53,19 +81,30 @@
       <dt>Database</dt>
       <dd>
         {% if config.RAW_DATABASE_URL %}
-          <code>PostgreSQL (terraform-managed secrets)</code>
+          <code>PostgreSQL (Neon)</code>
         {% else %}
-          <code>SQLite lokal</code>
+          <code>SQLite (local fallback)</code>
         {% endif %}
       </dd>
 
       <dt>Administrator</dt>
       <dd><code>{{ config.ADMIN_USERNAME }}</code></dd>
+
+      <dt>Rate-limit storage</dt>
+      <dd>
+        {% if config.RATELIMIT_STORAGE_URI and config.RATELIMIT_STORAGE_URI != 'memory://' %}
+          <code>Shared (Redis-compatible)</code>
+        {% else %}
+          <code>In-process memory</code>
+          <span class="dim small">— per instance, so limits are a soft deterrent on serverless</span>
+        {% endif %}
+      </dd>
     </dl>
-    <p class="muted small">
-      Nilai rahasia seperti <code>SECRET_KEY</code>, <code>DATABASE_URL</code>, dan
-      <code>ADMIN_PASSWORD_HASH</code> tidak pernah ditampilkan di sini.
+    <p class="field-help" style="margin-top:16px">
+      Secrets such as <code>SECRET_KEY</code>, <code>DATABASE_URL</code>, and
+      <code>ADMIN_PASSWORD_HASH</code> are never rendered here, never logged, and never
+      committed.
     </p>
-  </section>
-</div>
+  </div>
+</section>
 {% endblock %}

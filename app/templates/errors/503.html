@@ -1,17 +1,17 @@
-{% extends "base.html" %}
-{% block title %}Layanan Sementara Tidak Tersedia &middot; {{ app_name() }}{% endblock %}
-
+{% extends "layouts/public.html" %}
+{% block title %}Temporarily unavailable &middot; {{ app_name() }}{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
 {% block content %}
-<section class="container error-wrapper">
-  <div class="error-card card">
-    <p class="error-code" aria-hidden="true">503</p>
-    <h1>Layanan sementara tidak tersedia</h1>
-    <p class="muted">
-      {{ message or 'Server sedang tidak dapat memproses permintaan ini. Silakan coba lagi sebentar lagi.' }}
+<div class="shell error-wrap">
+  <div class="error-card">
+    <span class="error-code">503 &middot; Service unavailable</span>
+    <h1>Temporarily unavailable</h1>
+    <p>
+      {{ message or 'The database is not reachable right now. On a serverless deployment this usually means the database is waking up — retrying in a few seconds normally works.' }}
     </p>
-    <div class="error-actions">
-      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Coba Lagi</a>
+    <div class="row">
+      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Try again</a>
     </div>
   </div>
-</section>
+</div>
 {% endblock %}

@@ -63,7 +63,7 @@ def test_create_link_rejects_duplicate_alias(admin_client, sample_link):
         data={"alias": "dzaky", "original_url": "https://example.com/other"},
     )
     assert response.status_code == 400
-    assert b"sudah digunakan" in response.data
+    assert b"already in use" in response.data
     assert Link.query.count() == 1
 
 
@@ -390,7 +390,7 @@ def test_api_check_alias_excludes_self(admin_client, sample_link):
 def test_settings_page_renders(admin_client):
     response = admin_client.get("/admin/settings")
     assert response.status_code == 200
-    assert b"Pengaturan" in response.data
+    assert b"Settings" in response.data
 
 
 def test_settings_never_leak_secrets(admin_client, app):
@@ -578,11 +578,11 @@ def test_link_detail_breakdown_covers_more_than_the_visible_table(admin_client, 
 def test_admin_navigation_shows_the_logged_in_menu(admin_client):
     html = admin_client.get("/admin/").get_data(as_text=True)
     assert "Logout" in html
-    assert "Kelola Link" in html
-    assert "Login Admin" not in html
+    assert "Links" in html
+    assert "Admin login" not in html
 
 
 def test_anonymous_navigation_offers_login(client):
     html = client.get("/").get_data(as_text=True)
-    assert "Login Admin" in html
+    assert "Admin login" in html
     assert "Logout" not in html

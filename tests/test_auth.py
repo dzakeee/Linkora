@@ -8,7 +8,7 @@ from tests.conftest import ADMIN_PASSWORD, ADMIN_USERNAME
 def test_login_page_renders(client):
     response = client.get("/auth/login")
     assert response.status_code == 200
-    assert b"Login" in response.data
+    assert b"Sign in" in response.data
 
 
 def test_login_with_valid_credentials_redirects_to_dashboard(client):
@@ -25,7 +25,7 @@ def test_login_with_wrong_password_is_rejected(client):
         "/auth/login", data={"username": ADMIN_USERNAME, "password": "wrong"}
     )
     assert response.status_code == 401
-    assert b"salah" in response.data.lower()
+    assert b"incorrect" in response.data.lower()
 
 
 def test_login_with_wrong_username_is_rejected(client):
@@ -40,7 +40,7 @@ def test_login_error_does_not_reveal_which_field_was_wrong(client):
         "/auth/login", data={"username": "nobody", "password": "bad"}
     )
     body = response.data.lower()
-    assert b"username atau password salah" in body
+    assert b"incorrect username or password" in body
     # Must not leak the configured username.
     assert b"root" not in body
 

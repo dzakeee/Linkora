@@ -1,17 +1,15 @@
-{% extends "base.html" %}
-{% block title %}Terlalu Banyak Permintaan &middot; {{ app_name() }}{% endblock %}
-
+{% extends "layouts/public.html" %}
+{% block title %}Too many requests &middot; {{ app_name() }}{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
 {% block content %}
-<section class="container error-wrapper">
-  <div class="error-card card">
-    <p class="error-code" aria-hidden="true">429</p>
-    <h1>Terlalu banyak permintaan</h1>
-    <p class="muted">
-      {{ message or 'Kamu mengirim terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar.' }}
-    </p>
-    <div class="error-actions">
-      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Kembali ke Beranda</a>
+<div class="shell error-wrap">
+  <div class="error-card">
+    <span class="error-code">429 &middot; Too many requests</span>
+    <h1>Slow down a moment</h1>
+    <p>{{ message or 'This action was requested too often in a short window. Wait a few seconds and try again.' }}</p>
+    <div class="row">
+      <a class="btn btn-primary" href="{{ url_for('public.home') }}">Back to home</a>
     </div>
   </div>
-</section>
+</div>
 {% endblock %}

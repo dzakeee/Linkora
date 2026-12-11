@@ -1,49 +1,94 @@
-{% extends "base.html" %}
-{% block title %}Tentang &middot; {{ app_name() }}{% endblock %}
-{% block description %}Tentang Linkora, aturan alias, dan batasan layanan gratis.{% endblock %}
+{% extends "layouts/public.html" %}
+{% from "_icons.html" import icon %}
+
+{% block title %}How it works &middot; {{ app_name() }}{% endblock %}
+{% block description %}How {{ app_name() }} short links work: custom aliases, validation rules, analytics without IP addresses, QR codes, and link expiry.{% endblock %}
+{% block body_class %}page-about{% endblock %}
 
 {% block content %}
-<section class="container section prose">
-  <h1>Tentang Linkora</h1>
-  <p>
-    Linkora adalah platform URL shortener ringan yang berjalan sepenuhnya di
-    layanan gratis: Render (hosting), Neon (PostgreSQL), dan GitHub (source
-    control). Aplikasi dibangun dengan Flask, SQLAlchemy, dan Gunicorn.
-  </p>
+<div class="shell page">
+  <div class="band-head">
+    <h1 class="display">How it works</h1>
+    <p class="lede">
+      {{ app_name() }} is a small, single-administrator URL shortener. It does one job:
+      turn a long URL into <span class="mono">{{ base_url() }}/alias</span> with an alias
+      you chose, then tell you honestly how that link performs.
+    </p>
+  </div>
 
-  <h2>Cara membuat short link</h2>
-  <ol>
-    <li>Login sebagai administrator.</li>
-    <li>Buka menu <strong>Kelola Link</strong> lalu klik <strong>+ Link Baru</strong>.</li>
-    <li>Tentukan <strong>custom alias</strong> (wajib, tidak ada auto-generate).</li>
-    <li>Masukkan URL tujuan dan opsional tanggal kedaluwarsa.</li>
-    <li>Simpan, lalu salin short URL atau unduh QR code-nya.</li>
-  </ol>
+  <div class="grid-split">
+    <div class="stack">
+      <section>
+        <h2>The shape of a link</h2>
+        <p class="muted">
+          There is no <span class="mono">/s/</span> or <span class="mono">/r/</span> prefix.
+          The alias sits directly after the domain, which keeps it short enough to say
+          out loud and short enough to print.
+        </p>
+        <div class="panel">
+          <div class="panel-body">
+            <div class="specimen-row" style="opacity:1;transform:none;padding-inline:0">
+              <div>
+                <span class="specimen-short">
+                  <span class="host">{{ base_url() }}</span><span class="alias">/portfolio</span>
+                </span>
+                <span class="specimen-long">https://example.com/very/long/path?with=parameters</span>
+              </div>
+              <span class="specimen-clicks">302 &rarr; destination</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
-  <h2>Aturan alias</h2>
-  <ul>
-    <li>Panjang 3&ndash;32 karakter.</li>
-    <li>Hanya huruf, angka, tanda hubung (<code>-</code>), dan garis bawah (<code>_</code>).</li>
-    <li>Harus diawali dan diakhiri huruf atau angka.</li>
-    <li>Unik (pemeriksaan tidak membedakan huruf besar/kecil).</li>
-    <li>Tidak boleh sama dengan nama route sistem seperti <code>admin</code> atau <code>static</code>.</li>
-  </ul>
+      <section>
+        <h2>Alias rules</h2>
+        <dl class="spec-rows">
+          <div class="spec-row"><dt>Length</dt><dd>3 to 32 characters.</dd></div>
+          <div class="spec-row"><dt>Characters</dt><dd>Letters, digits, hyphen and underscore. Must start and end with a letter or digit.</dd></div>
+          <div class="spec-row"><dt>Uniqueness</dt><dd>Enforced case-insensitively, so <span class="mono">Dzaky</span> and <span class="mono">dzaky</span> collide.</dd></div>
+          <div class="spec-row"><dt>Reserved</dt><dd>System routes such as <span class="mono">admin</span>, <span class="mono">auth</span>, <span class="mono">static</span> and <span class="mono">healthz</span> cannot be claimed.</dd></div>
+        </dl>
+      </section>
 
-  <h2>Keamanan</h2>
-  <ul>
-    <li>Dashboard hanya dapat diakses administrator yang terautentikasi.</li>
-    <li>Hanya skema <code>http</code> dan <code>https</code> yang diizinkan sebagai tujuan.</li>
-    <li>URL dengan kredensial tersemat dan host privat/loopback ditolak.</li>
-    <li>Proteksi CSRF pada setiap form, rate limiting pada endpoint sensitif.</li>
-    <li>Tidak ada alamat IP pengunjung yang disimpan - hanya atribut turunan.</li>
-  </ul>
+      <section>
+        <h2>Redirect behaviour</h2>
+        <dl class="spec-rows">
+          <div class="spec-row"><dt>Active link</dt><dd>Click recorded, then a 302 redirect that is never cached.</dd></div>
+          <div class="spec-row"><dt>Unknown alias</dt><dd>404 with a page that says so, not a generic server error.</dd></div>
+          <div class="spec-row"><dt>Disabled or expired</dt><dd>410 Gone, explaining which of the two applies.</dd></div>
+          <div class="spec-row"><dt>Database unreachable</dt><dd>503, because that state is temporary and worth retrying.</dd></div>
+        </dl>
+      </section>
+    </div>
 
-  <h2>Batasan free tier</h2>
-  <p>
-    Aplikasi dapat "tidur" setelah periode tanpa trafik pada layanan gratis
-    tertentu sehingga permintaan pertama bisa terasa lambat. Kuota storage
-    database dan jam komputasi bulanan juga terbatas. Detail terkini selalu
-    tersedia di halaman resmi masing-masing penyedia.
-  </p>
-</section>
+    <div class="stack">
+      <section class="panel">
+        <div class="panel-head"><h2>Privacy</h2></div>
+        <div class="panel-body">
+          <p class="muted small">
+            No IP address is stored, ever. Each click records only derived, coarse
+            attributes: device class, browser, operating system, the referring host,
+            and the timestamp.
+          </p>
+          <p class="muted small" style="margin-top:12px">
+            No third-party analytics script runs on this site. There is no cookie for
+            visitors, only the session cookie the administrator gets after logging in.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>What it does not do</h2></div>
+        <div class="panel-body">
+          <ul class="plain-list">
+            <li>No public sign-up. One administrator, configured by environment variables.</li>
+            <li>No random or auto-generated aliases.</li>
+            <li>No geo-IP lookup, so no country report is shown as if it existed.</li>
+            <li>No custom domains per link, no teams, no billing.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
 {% endblock %}

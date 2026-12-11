@@ -1,0 +1,75 @@
+{# Admin console shell: persistent left rail on desktop, slide-over rail plus a
+   compact bar on small screens. #}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set ep = request.endpoint or "" %}
+
+{% block layout %}
+<div class="console">
+  <div class="rail-scrim" data-rail-scrim hidden></div>
+
+  <aside class="rail" id="rail" aria-label="Admin navigation">
+    <div class="rail-brand">
+      <a class="brand" href="{{ url_for('public.home') }}" aria-label="{{ app_name() }} — home">
+        <span class="brand-mark">{{ icon("link", 24) }}</span>
+        <span class="brand-name">{{ app_name() }}</span>
+      </a>
+    </div>
+
+    <nav class="rail-nav" aria-label="Admin menu">
+      <a class="rail-link" href="{{ url_for('admin.dashboard') }}"
+         {% if ep == 'admin.dashboard' %}aria-current="page"{% endif %}>
+        {{ icon("gauge", 15) }} Dashboard
+      </a>
+      <a class="rail-link" href="{{ url_for('admin.links') }}"
+         {% if ep in ['admin.links', 'admin.link_detail'] %}aria-current="page"{% endif %}>
+        {{ icon("list", 15) }} Links
+      </a>
+      <a class="rail-link" href="{{ url_for('admin.create_link') }}"
+         {% if ep == 'admin.create_link' %}aria-current="page"{% endif %}>
+        {{ icon("plus", 15) }} New link
+      </a>
+      <a class="rail-link" href="{{ url_for('admin.settings') }}"
+         {% if ep == 'admin.settings' %}aria-current="page"{% endif %}>
+        {{ icon("sliders", 15) }} Settings
+      </a>
+    </nav>
+
+    <div class="rail-foot">
+      <a class="rail-link" href="{{ url_for('public.home') }}">{{ icon("external", 15) }} View site</a>
+      <form method="post" action="{{ url_for('auth.logout') }}" class="rail-logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="rail-link btn-reset">{{ icon("logout", 15) }} Logout</button>
+      </form>
+      <div class="rail-user">
+        <button type="button" class="theme-toggle" data-theme-toggle
+                aria-label="Switch light or dark theme" title="Switch theme">
+          <span class="icon-moon">{{ icon("moon", 15) }}</span>
+          <span class="icon-sun">{{ icon("sun", 15) }}</span>
+        </button>
+        <span class="mono">{{ current_admin or 'admin' }}</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="console-col">
+    <div class="mobile-bar">
+      <button type="button" class="nav-toggle" data-rail-toggle aria-controls="rail"
+              aria-expanded="false" aria-label="Open admin menu">
+        {{ icon("menu", 16) }}
+      </button>
+      <span class="brand-name">{{ app_name() }}</span>
+      <button type="button" class="theme-toggle" data-theme-toggle
+              aria-label="Switch light or dark theme" title="Switch theme">
+        <span class="icon-moon">{{ icon("moon", 15) }}</span>
+        <span class="icon-sun">{{ icon("sun", 15) }}</span>
+      </button>
+    </div>
+
+    <main id="main" class="console-main">
+      {% include "_flashes.html" %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

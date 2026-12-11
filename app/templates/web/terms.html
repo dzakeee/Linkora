@@ -1,38 +1,68 @@
-{% extends "base.html" %}
-{% block title %}Ketentuan &middot; {{ app_name() }}{% endblock %}
-{% block description %}Ketentuan penggunaan layanan Linkora.{% endblock %}
+{% extends "layouts/public.html" %}
+
+{% block title %}Terms &middot; {{ app_name() }}{% endblock %}
+{% block description %}Terms of use for {{ app_name() }}: acceptable use, link expiry, and data handling.{% endblock %}
+{% block body_class %}page-terms{% endblock %}
 
 {% block content %}
-<section class="container section prose">
-  <h1>Ketentuan Penggunaan</h1>
-  <p class="muted">Terakhir diperbarui: {{ current_year() }}</p>
+<div class="shell page shell-narrow">
+  <div class="band-head">
+    <h1 class="display">Terms of use</h1>
+    <p class="lede">
+      Plain-language terms for a small, personally operated service.
+    </p>
+  </div>
 
-  <h2>1. Layanan</h2>
-  <p>
-    Linkora menyediakan layanan pemendek URL berbasis custom alias. Layanan
-    disediakan apa adanya tanpa jaminan ketersediaan, dan dapat berubah atau
-    dihentikan sewaktu-waktu.
+  <dl class="spec-rows">
+    <div class="spec-row">
+      <dt>Who may use it</dt>
+      <dd>
+        This installation has a single administrator. There is no public registration,
+        and no account is stored in the database.
+      </dd>
+    </div>
+    <div class="spec-row">
+      <dt>Acceptable destinations</dt>
+      <dd>
+        Only <span class="mono">http</span> and <span class="mono">https</span> URLs are
+        accepted. Links to malware, phishing pages, or content that is illegal where
+        the operator lives are not allowed.
+      </dd>
+    </div>
+    <div class="spec-row">
+      <dt>Availability</dt>
+      <dd>
+        The service runs on free infrastructure and is provided as-is, without a
+        warranty of uptime. A database cold start can add about a second to the first
+        request after an idle period.
+      </dd>
+    </div>
+    <div class="spec-row">
+      <dt>Expiry and deletion</dt>
+      <dd>
+        A link can be disabled, given an expiry date, or deleted together with its
+        click history. Deletion is permanent.
+      </dd>
+    </div>
+    <div class="spec-row">
+      <dt>Data collected</dt>
+      <dd>
+        Click timestamp plus derived device, browser, OS, and referring host. No IP
+        addresses, no visitor cookies, no third-party trackers.
+      </dd>
+    </div>
+    <div class="spec-row">
+      <dt>Changes</dt>
+      <dd>
+        These terms may change as the service evolves. The current version is always
+        this page.
+      </dd>
+    </div>
+  </dl>
+
+  <p class="small dim" style="margin-top:24px">
+    Last updated {{ current_year() }}. Questions: contact the operator of this
+    installation.
   </p>
-
-  <h2>2. Penggunaan yang dilarang</h2>
-  <ul>
-    <li>Mengarahkan ke konten ilegal, menyesatkan, atau berbahaya.</li>
-    <li>Phishing, penipuan, dan penyebaran malware.</li>
-    <li>Spam massal atau upaya menghindari filter keamanan.</li>
-    <li>Pelanggaran hak kekayaan intelektual pihak lain.</li>
-  </ul>
-
-  <h2>3. Privasi</h2>
-  <p>
-    Linkora tidak menyimpan alamat IP pengunjung. Analitik hanya mencatat
-    atribut agregat seperti perangkat, browser, sistem operasi, dan hostname
-    referrer.
-  </p>
-
-  <h2>4. Tanggung jawab</h2>
-  <p>
-    Administrator yang membuat link bertanggung jawab penuh atas URL tujuan
-    yang didaftarkan.
-  </p>
-</section>
+</div>
 {% endblock %}
